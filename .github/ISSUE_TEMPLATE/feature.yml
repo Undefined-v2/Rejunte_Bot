@@ -1,0 +1,26 @@
+name: Funcionalidad
+description: Algo nuevo que el bot tiene que hacer
+title: "feat: "
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: ¿Qué tiene que poder hacer el usuario o el sistema?
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      description: Cómo sabemos que está terminado.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: notas
+    attributes:
+      label: Notas técnicas
+      description: Clases, endpoints o decisiones a tener en cuenta (opcional).
