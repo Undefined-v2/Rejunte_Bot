@@ -58,8 +58,7 @@ Las API keys van en variables de entorno, nunca en el código. Copiá `.env.exam
 
 ## Cómo trabajamos
 
-- `main`: lo que se presenta. Solo recibe merges desde `develop`.
-- `develop`: integración. Todo PR va hacia acá.
+- `main`: la rama principal. Todo cambio entra por PR desde una rama `feature/...`, con 1 aprobación.
 - Ramas: `feature/<nro-issue>-descripcion-corta` (ej: `feature/3-webhook-whatsapp`), o `fix/...`, `docs/...`.
 - Commits y títulos de PR con [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/): `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`.
 - PRs chicos, con `Closes #N` en la descripción, al menos 1 aprobación y CI en verde.
@@ -68,12 +67,12 @@ Las API keys van en variables de entorno, nunca en el código. Copiá `.env.exam
 Flujo típico:
 
 ```bash
-git switch develop && git pull
+git switch main && git pull
 git switch -c feature/3-webhook-whatsapp
 # ...cambios...
 git commit -m "feat: recibir mensajes de WhatsApp en el webhook"
 git push -u origin feature/3-webhook-whatsapp
-gh pr create --base develop
+gh pr create --base main
 ```
 
 ## Etapas
