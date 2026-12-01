@@ -1,0 +1,31 @@
+name: Bug
+description: Algo no funciona como debería
+title: "fix: "
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Qué hiciste y qué respondió el bot (o qué error apareció).
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo reproducirlo
+      value: |
+        1.
+        2.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Pegá el stacktrace o los logs relevantes (sin API keys).
+      render: shell
