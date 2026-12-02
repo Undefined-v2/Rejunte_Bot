@@ -46,35 +46,42 @@ Paso a paso:
 
 ## Paquetes
 
-Todo está en `src/main/java/com/undefinedv2/rejuntebot/`.
+Todo está en `src/main/java/com/undefinedv2/rejuntebot/`, organizado en capas y, dentro de cada capa, por feature (`ai`, `busqueda`, `chat`, `media`, `recetas`, `tracker`, `web`). Los tests siguen la misma estructura.
 
-| Paquete | Clase | Qué hace |
-|---|---|---|
-| `chat` | `ChatController` | Endpoints `/api/chat`. |
-| | `ChatService` | Orquesta todo el flujo de arriba. |
-| | `ChatStreamer` | Responde por Server-Sent Events, en un hilo virtual, con heartbeat. |
-| | `ConversationStore` | Historial en memoria, con tope de Conversaciones y de mensajes por Conversación. |
-| | `ChatResponse`, `WebRecipe` | Lo que se le devuelve al frontend. |
-| | `ChatProperties` | Límites del chat (`chat.*` en `application.properties`). |
-| `recipe` | `Reply`, `ReplyKind` | La respuesta de dominio y sus 3 tipos: `recipes`, `question` (Consulta) y `guide` (Guía). |
-| | `Recipe` | Una Receta, con su Categoría. |
-| | `RecipeAIClient` | Interfaz para pedirle una respuesta a la IA. |
-| | `ReplyParser` | Texto del modelo → `Reply`. |
-| | `ReplyPolicy` | Reglas del dominio con el contexto de la Conversación. |
-| | `IngredientGrounding`, `ExplicitRequest`, `PantryBasics` | Reglas puntuales (ver abajo). |
-| | `ChatProgress`, `ProgressListener` | Avisos de progreso para el stream. |
-| `ai` | `NemotronRecipeClient` | Implementa `RecipeAIClient` contra la API de NVIDIA (compatible con la de OpenAI). |
-| | `RecipePrompt` | Las instrucciones del modelo. |
-| | `StreamProgressTracker` | Saca el progreso del JSON a medida que llega. |
-| | `NvidiaConfig`, `NvidiaProperties` | El `RestClient` y la configuración (`nvidia.*`). |
-| `busqueda` | `BuscadorRecetas`, `TavilyBuscadorRecetas` | Busca recetas en la web con Tavily: con la consulta del modelo o, si no hay, con los Ingredientes (1 o 2 consultas), sin URLs repetidas. |
-| | `SearchConfig`, `SearchProperties` | El `RestClient` y la configuración (`search.*`). |
-| `recetas` | `RecipeCategory` | Las 4 Categorías, con su texto y descripción. |
-| `media` | `MediaInspector`, `MediaAttachment` | Valida los archivos por sus bytes y los pasa a data URI. |
-| `web` | `ApiExceptionHandler` | Convierte las excepciones en errores Problem Details. |
-| | `CorsConfig` | Qué orígenes del frontend pueden llamar a la API. |
+Las dependencias van en un solo sentido: `controller` → `service` → `util`. Las capas `dto`, `model`, `exception` y `config` se pueden usar desde cualquier lado.
 
-`recetas/RecetasPrompt` es un prompt aparte que el chat no usa: la Categoría se pide en `RecipePrompt`.
+| Capa | Feature | Clase | Qué hace |
+|---|---|---|---|
+| `controller` | `chat` | `ChatController` | Endpoints `/api/chat`. |
+| | | `ChatStreamer` | Responde por Server-Sent Events, en un hilo virtual, con heartbeat. |
+| | `web` | `ApiExceptionHandler` | Convierte las excepciones en errores Problem Details. |
+| `service` | `chat` | `ChatService` | Orquesta todo el flujo de arriba. |
+| | | `ConversationStore` | Historial en memoria, con tope de Conversaciones y de mensajes por Conversación. |
+| | `ai` | `RecipeAIClient`, `NemotronRecipeClient` | Interfaz para pedirle una respuesta a la IA y su implementación contra la API de NVIDIA (compatible con la de OpenAI). |
+| | | `RecipePrompt` | Las instrucciones del modelo. |
+| | `recetas` | `ReplyParser` | Texto del modelo → `Reply`. |
+| | | `ReplyPolicy` | Reglas del dominio con el contexto de la Conversación. |
+| | | `IngredientGrounding` | Controla que los Ingredientes los haya nombrado el usuario (ver abajo). |
+| | `busqueda` | `BuscadorRecetas`, `TavilyBuscadorRecetas` | Busca recetas en la web con Tavily: con la consulta del modelo o, si no hay, con los Ingredientes (1 o 2 consultas), sin URLs repetidas. |
+| | `media` | `MediaInspector` | Valida los archivos por sus bytes y los pasa a data URI. |
+| | `tracker` | `ProgressListener` | Recibe los avisos de progreso; `withoutRepeats` descarta los repetidos. |
+| | | `StreamProgressTracker` | Saca el progreso del JSON a medida que llega. |
+| `util` | `recetas` | `ExplicitRequest`, `PantryBasics` | Reglas puntuales sin estado (ver abajo). |
+| `dto` | `chat` | `TextMessageRequest`, `ChatResponse`, `WebRecipe` | Lo que entra y sale de la API. |
+| | `ai` | `RecipeRequest` | El pedido a la IA: mensaje, archivos e historial. |
+| | `busqueda` | `ResultadoBusqueda` | Un resultado del buscador. |
+| | `tracker` | `ChatProgress` | Un aviso de progreso del stream. |
+| `model` | `recetas` | `Reply`, `ReplyKind` | La respuesta de dominio y sus 3 tipos: `recipes`, `question` (Consulta) y `guide` (Guía). |
+| | | `Recipe`, `NutritionInfo`, `RecipeCategory` | Una Receta, su información nutricional y las 4 Categorías. |
+| | `chat` | `ConversationTurn` | Un mensaje del historial. |
+| | `media` | `MediaAttachment`, `MediaKind` | Un archivo ya validado y su tipo. |
+| `exception` | `ai`, `chat`, `media` | `AiProviderException`, `AiBusyException`, `AiNotConfiguredException`, `InvalidChatRequestException`, `UnsupportedMediaException` | Los errores que `ApiExceptionHandler` convierte en respuestas HTTP. |
+| `config` | `ai` | `NvidiaConfig`, `NvidiaProperties` | El `RestClient` y la configuración (`nvidia.*`). |
+| | `busqueda` | `SearchConfig`, `SearchProperties` | El `RestClient` y la configuración (`search.*`). |
+| | `chat` | `ChatProperties` | Límites del chat (`chat.*` en `application.properties`). |
+| | `web` | `CorsConfig` | Qué orígenes del frontend pueden llamar a la API. |
+
+`service/recetas/RecetasPrompt` es un prompt aparte que el chat no usa: la Categoría se pide en `RecipePrompt`.
 
 ## Conceptos del dominio
 
@@ -203,11 +210,11 @@ Tiene que correr **una sola instancia**, porque el historial vive en memoria. Re
 
 Ningún test llama a NVIDIA ni a Tavily de verdad:
 
-- `chat/ChatControllerTests`: el flujo completo con `MockMvc`, con `RecipeAIClient` y `BuscadorRecetas` mockeados (`@MockitoBean`). Cubre los 3 tipos de respuesta, el historial, el stream, los errores y `webRecipes`.
-- `chat/ChatStreamHeartbeatTests`: que el stream mande el `: ping`.
-- `ai/NemotronRecipeClientTests` y `busqueda/TavilyBuscadorRecetasTests`: el HTTP contra NVIDIA y Tavily, simulado con `MockRestServiceServer`.
-- `recipe/*Tests`: el parser y cada regla del dominio, sin Spring.
-- `media/MediaInspectorTests`, `ai/RecipePromptTests`, `recetas/RecetasPromptTest`: piezas sueltas.
+- `controller/chat/ChatControllerTests`: el flujo completo con `MockMvc`, con `RecipeAIClient` y `BuscadorRecetas` mockeados (`@MockitoBean`). Cubre los 3 tipos de respuesta, el historial, el stream, los errores y `webRecipes`.
+- `controller/chat/ChatStreamHeartbeatTests`: que el stream mande el `: ping`.
+- `service/ai/NemotronRecipeClientTests` y `service/busqueda/TavilyBuscadorRecetasTests`: el HTTP contra NVIDIA y Tavily, simulado con `MockRestServiceServer`.
+- `service/recetas/*Tests` y `service/tracker/ProgressListenerTests`: el parser, cada regla del dominio y el filtro de avisos repetidos, sin Spring.
+- `service/media/MediaInspectorTests`, `service/ai/RecipePromptTests`, `service/recetas/RecetasPromptTest`: piezas sueltas.
 
 ## Cómo trabajamos
 

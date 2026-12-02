@@ -1,0 +1,31 @@
+package com.undefinedv2.rejuntebot.service.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+import com.undefinedv2.rejuntebot.model.recetas.RecipeCategory;
+
+class RecipePromptTests {
+
+	@Test
+	void elPromptListaLasCuatroCategorias() {
+		assertThat(RecipePrompt.SYSTEM).doesNotContain("{categorias}").contains("\"category\"");
+		for (RecipeCategory category : RecipeCategory.values()) {
+			assertThat(RecipePrompt.SYSTEM)
+				.contains("- " + category.name() + " (" + category.getLabel() + "): " + category.getDescription());
+		}
+	}
+
+	@Test
+	void laCategoriaNoCambiaLaReglaSaludable() {
+		assertThat(RecipePrompt.SYSTEM).contains("NO cambia qué recetas proponés");
+	}
+
+	@Test
+	void elPromptPideInformacionNutricionalYTacc() {
+		assertThat(RecipePrompt.SYSTEM).contains("\"nutrition\"", "\"calories\"", "\"carbsGrams\"", "\"proteinGrams\"",
+				"\"glutenFree\"", "\"taccNote\"", "TACC");
+	}
+
+}
