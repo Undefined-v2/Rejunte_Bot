@@ -1,0 +1,52 @@
+package com.undefinedv2.rejuntebot.web;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
+import com.undefinedv2.rejuntebot.ai.AiProviderException;
+import com.undefinedv2.rejuntebot.chat.InvalidChatRequestException;
+import com.undefinedv2.rejuntebot.media.UnsupportedMediaException;
+
+/** Errores en formato Problem Details (RFC 9457), con un {@code detail} que se puede mostrar al usuario. */
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	@ExceptionHandler(InvalidChatRequestException.class)
+	ProblemDetail invalidRequest(InvalidChatRequestException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+	}
+
+	@ExceptionHandler(UnsupportedMediaException.class)
+	ProblemDetail unsupportedMedia(UnsupportedMediaException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ex.getMessage());
+	}
+
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	ProblemDetail tooLarge(MaxUploadSizeExceededException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE,
+				"Los archivos superan el tamaño máximo permitido.");
+	}
+
+	@ExceptionHandler(AiNotConfiguredException.class)
+	ProblemDetail notConfigured(AiNotConfiguredException ex) {
+		log.error(ex.getMessage());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"El servicio de recetas no está configurado.");
+	}
+
+	@ExceptionHandler(AiProviderException.class)
+	ProblemDetail aiFailed(AiProviderException ex) {
+		log.warn("Falló la IA: {}", ex.getMessage(), ex.getCause());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+				"No pudimos generar recetas en este momento. Probá de nuevo en un rato.");
+	}
+
+}

@@ -1,0 +1,158 @@
+package com.undefinedv2.rejuntebot.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.undefinedv2.rejuntebot.ai.AiProviderException;
+import com.undefinedv2.rejuntebot.media.MediaKind;
+import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
+import com.undefinedv2.rejuntebot.recipe.Recipe;
+import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
+import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
+import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
+
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class ChatControllerTests {
+
+	private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0 };
+
+	private static final RecipeSuggestion SUGGESTION = new RecipeSuggestion(List.of("huevos", "papas"),
+			List.of(new Recipe("Tortilla de papas", "Clásica", 40, "media", 4, List.of("huevos", "papas"),
+					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"))),
+			"¡Mirá lo que podés hacer!");
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	@MockitoBean
+	private RecipeAIClient aiClient;
+
+	@Test
+	void mensajeConImagenDevuelveRecetas() throws Exception {
+		when(aiClient.suggest(any())).thenReturn(SUGGESTION);
+
+		mockMvc
+			.perform(multipart("/api/chat/messages")
+				.file(new MockMultipartFile("files", "heladera.png", "image/png", PNG))
+				.param("text", "esto tengo en la heladera"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.conversationId").isNotEmpty())
+			.andExpect(jsonPath("$.message").value("¡Mirá lo que podés hacer!"))
+			.andExpect(jsonPath("$.detectedIngredients[0]").value("huevos"))
+			.andExpect(jsonPath("$.recipes[0].name").value("Tortilla de papas"))
+			.andExpect(jsonPath("$.recipes[0].missingIngredients[0]").value("cebolla"))
+			.andExpect(jsonPath("$.recipes[0].steps.length()").value(3));
+
+		ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+		verify(aiClient).suggest(captor.capture());
+		assertThat(captor.getValue().text()).isEqualTo("esto tengo en la heladera");
+		assertThat(captor.getValue().media()).singleElement().satisfies(m -> {
+			assertThat(m.kind()).isEqualTo(MediaKind.IMAGE);
+			assertThat(m.mimeType()).isEqualTo("image/png");
+		});
+		assertThat(captor.getValue().history()).isEmpty();
+	}
+
+	@Test
+	void elSegundoMensajeLlevaElHistorial() throws Exception {
+		when(aiClient.suggest(any())).thenReturn(SUGGESTION);
+
+		String body = mockMvc
+			.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String conversationId = jsonMapper.readTree(body).get("conversationId").asString();
+
+		mockMvc
+			.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"conversationId\":\"" + conversationId + "\",\"text\":\"algo sin horno\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.conversationId").value(conversationId));
+
+		ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+		verify(aiClient, times(2)).suggest(captor.capture());
+		List<ConversationTurn> history = captor.getAllValues().get(1).history();
+		assertThat(history).hasSize(2);
+		assertThat(history.get(0).role()).isEqualTo(ConversationTurn.Role.USER);
+		assertThat(history.get(0).content()).isEqualTo("[Adjuntó 1 imagen]");
+		assertThat(history.get(1).role()).isEqualTo(ConversationTurn.Role.ASSISTANT);
+		assertThat(history.get(1).content()).contains("Tortilla de papas");
+
+		mockMvc.perform(delete("/api/chat/conversations/" + conversationId)).andExpect(status().isNoContent());
+		mockMvc.perform(delete("/api/chat/conversations/" + conversationId)).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void mensajeVacioDa400() throws Exception {
+		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"  \"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.detail").isNotEmpty());
+		verify(aiClient, never()).suggest(any());
+	}
+
+	@Test
+	void conversationIdInvalidoDa400() throws Exception {
+		mockMvc
+			.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"conversationId\":\"no-es-uuid\",\"text\":\"tomates\"}"))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void archivoNoSoportadoDa415() throws Exception {
+		mockMvc
+			.perform(multipart("/api/chat/messages")
+				.file(new MockMultipartFile("files", "lista.txt", "text/plain", "tomates".getBytes())))
+			.andExpect(status().isUnsupportedMediaType())
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("lista.txt")));
+		verify(aiClient, never()).suggest(any());
+	}
+
+	@Test
+	void demasiadosArchivosDa400() throws Exception {
+		var request = multipart("/api/chat/messages");
+		for (int i = 0; i < 6; i++) {
+			request.file(new MockMultipartFile("files", i + ".png", "image/png", PNG));
+		}
+		mockMvc.perform(request).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void falloDeLaIaDa502() throws Exception {
+		when(aiClient.suggest(any())).thenThrow(new AiProviderException("se cayó"));
+
+		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"tomates\"}"))
+			.andExpect(status().isBadGateway())
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Probá de nuevo")));
+	}
+
+}

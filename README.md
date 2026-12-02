@@ -1,50 +1,82 @@
 # Rejunte_Bot
 
-Asistente de WhatsApp: le mandás una foto, un audio o un texto con lo que tenés en la heladera y te devuelve recetas reales buscadas en la web, agrupadas por categoría (saludable, más rica pero menos sana, bajonera, rápida). Hecho con Java 21 y Spring Boot.
+Backend de un chat web con IA: mandale los ingredientes que tenés (por texto, foto, video o audio) y te dice qué cocinar. Hecho con Java y Spring Boot.
 
 ## Arquitectura
 
 Todo pasa por un solo backend en Spring Boot: Meta le avisa cada mensaje, él habla con OpenAI y contesta.
 
 ```
-WhatsApp ─▶ Meta ─▶ Webhook
-                      │
-                      ├─ texto ─────────────────────────────────▶ ┐
-                      ├─ foto  ─▶ descarga ─▶ OpenAI (visión) ──▶ ├─▶ lista de ingredientes (JSON)
-                      └─ audio ─▶ descarga ─▶ gpt-transcribe ───▶ ┘              │
-                                                                                 ▼
-WhatsApp ◀─ Meta ◀─ WhatsAppClient ◀─ recetas por categoría ◀─ OpenAI + web_search
+Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaInspector (valida los archivos)
+                                                    ├─▶ ConversationStore (historial en memoria)
+                                                    └─▶ RecipeAIClient ─▶ NemotronRecipeClient ─▶ API de NVIDIA
 ```
 
-La clave del diseño es la **lista de ingredientes en JSON**: las tres entradas convergen ahí, y la búsqueda de recetas solo depende de esa lista. Por eso "entender" (Fase 3) y "recomendar" (Fase 4) se pueden desarrollar y probar por separado.
+- **ChatController** (`/api/chat`): recibe los mensajes del frontend.
+- **ChatService**: valida el mensaje, arma el pedido con el historial y guarda la respuesta.
+- **MediaInspector**: detecta el tipo real de cada archivo por sus primeros bytes (no confía en el Content-Type del navegador) y rechaza lo que el modelo no soporta.
+- **ConversationStore**: guarda los últimos mensajes de cada conversación en memoria, para que se pueda pedir "algo sin horno" después de mandar la foto. Se pierde al reiniciar. Los archivos no se vuelven a mandar: queda lo que la IA detectó en ellos.
+- **RecipeAIClient**: interfaz para pedirle recetas a la IA. **NemotronRecipeClient** la implementa con [Nemotron 3 Nano Omni](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning) por la API de NVIDIA (compatible con la de OpenAI): los archivos viajan como data URIs en base64 (`image_url`, `video_url`, `audio_url`) y el modelo responde un JSON que validamos con **RecipeSuggestionParser**.
 
-| Pieza | Elección | Por qué |
-|---|---|---|
-| Canal | WhatsApp Cloud API (Meta), número de prueba | Oficial, sin riesgo de baneo, gratis para desarrollar |
-| Backend | Java 21 + Spring Boot | `RestClient`, `@Async` y JPA cubren todo |
-| Audio a texto | OpenAI `gpt-transcribe` | Acepta ogg, el formato de las notas de voz |
-| Fotos e ingredientes | OpenAI Responses API con imagen + Structured Outputs | Salida en JSON validado |
-| Búsqueda de recetas | Herramienta `web_search` de la Responses API | Recetas reales con URL, sin scraping propio |
-| Datos | H2 en desarrollo, PostgreSQL en producción | Sesión y preferencias (Fase 5) |
-| Túnel en desarrollo | ngrok o cloudflared | Meta exige HTTPS público |
+## API
 
-### Webhook de Meta
+### `POST /api/chat/messages` (multipart/form-data)
 
-- `GET /webhook/whatsapp`: verificación. Meta manda `hub.mode=subscribe`, `hub.verify_token` y `hub.challenge`; si el token coincide con `WHATSAPP_VERIFY_TOKEN`, respondemos el `hub.challenge` tal cual con 200, si no 403.
-- `POST /webhook/whatsapp`: llegan los mensajes en JSON (`entry → changes → value → messages`, con `from`, `id`, `type` y `text.body`, `image.id` o `audio.id`). Respondemos 200 enseguida, validamos `X-Hub-Signature-256` con el app secret y procesamos en segundo plano.
-- Para responder: `POST https://graph.facebook.com/v25.0/<WHATSAPP_PHONE_NUMBER_ID>/messages` con `Authorization: Bearer <WHATSAPP_ACCESS_TOKEN>`.
+Para mandar archivos. Campos, todos opcionales pero tiene que haber texto o al menos un archivo:
 
-### Trampas conocidas
+| Campo | Qué es |
+|---|---|
+| `text` | Texto del usuario (hasta 2000 caracteres) |
+| `files` | Hasta 5 archivos: imágenes JPG, PNG o GIF; video MP4 (hasta 2 minutos); audio WAV, MP3 o FLAC. Máximo 20 MB por archivo y 50 MB en total |
+| `conversationId` | UUID que devolvió la respuesta anterior. Sin él empieza una conversación nueva |
 
-| Trampa | Síntoma | Qué hacer |
-|---|---|---|
-| Número argentino con 9 | Llega el mensaje pero falla la respuesta con error 131030 | Enviar a `54…` sin el 9 que viene en el `from` |
-| Token temporal vencido | Error 190 / 401 al responder | Generar otro; en la Fase 7, token permanente |
-| Respuesta lenta al webhook | Mensajes duplicados | Responder 200, procesar en segundo plano y deduplicar por `id` |
-| URL de ngrok cambió | Meta deja de entregar mensajes | Actualizar la URL en Meta o usar el dominio fijo gratis de ngrok |
-| Ventana de 24 h | No podés escribir primero ni responder después de un día | Para la demo, siempre escribís vos primero |
-| Recetas inventadas | Links que no abren | Exigir URL en la salida y descartar las que no tengan |
-| Gasto descontrolado | Factura de OpenAI alta | Límite mensual en el panel + límite por usuario |
+```bash
+curl -F "text=esto tengo en la heladera" -F "files=@heladera.jpg" -F "files=@audio.mp3"   http://localhost:8080/api/chat/messages
+```
+
+### `POST /api/chat/messages` (application/json)
+
+Para mensajes solo de texto: `{"conversationId": "...", "text": "tengo arroz, huevos y una lata de atún"}`.
+
+### Respuesta
+
+```json
+{
+  "conversationId": "5b0f6b0e-3c1a-4a8e-9a57-2f0d4c1e9b11",
+  "message": "¡Con eso te sale una tortilla!",
+  "detectedIngredients": ["huevos", "papas"],
+  "recipes": [
+    {
+      "name": "Tortilla de papas",
+      "description": "Clásica y rendidora.",
+      "timeMinutes": 40,
+      "difficulty": "media",
+      "servings": 4,
+      "usedIngredients": ["4 huevos", "3 papas"],
+      "missingIngredients": ["cebolla"],
+      "steps": ["Pelá y cortá las papas", "..."]
+    }
+  ]
+}
+```
+
+Si la IA no reconoce ingredientes, `recipes` viene vacío y `message` explica qué mandar.
+
+### `DELETE /api/chat/conversations/{conversationId}`
+
+Borra el historial (botón "nueva conversación"). 204 si existía, 404 si no.
+
+### Errores
+
+Vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) y el campo `detail` se puede mostrar al usuario:
+
+| Código | Cuándo |
+|---|---|
+| 400 | Mensaje vacío, texto muy largo, demasiados archivos o `conversationId` que no es UUID |
+| 413 | Archivos más grandes que el máximo |
+| 415 | Formato de archivo no soportado |
+| 502 | La IA falló o respondió algo inválido |
+| 503 | Falta configurar `NVIDIA_API_KEY` |
 
 ## Requisitos
 
@@ -72,39 +104,18 @@ Las API keys van en variables de entorno, nunca en el código. Copiá `.env.exam
 
 | Variable | Para qué |
 |---|---|
-| `WHATSAPP_ACCESS_TOKEN` | Token para llamar a la Graph API de Meta |
-| `WHATSAPP_PHONE_NUMBER_ID` | ID del número que envía (no es el número de teléfono) |
-| `WHATSAPP_VERIFY_TOKEN` | Texto que elegimos nosotros para verificar el webhook |
-| `WHATSAPP_APP_SECRET` | Para validar la firma `X-Hub-Signature-256` |
-| `OPENAI_API_KEY` | API key de OpenAI (con límite de gasto mensual bajo) |
+| `NVIDIA_API_KEY` | API key de [build.nvidia.com](https://build.nvidia.com) (en la página del modelo, "Get API Key") |
+| `NVIDIA_BASE_URL` | URL base de la API. Por defecto `https://integrate.api.nvidia.com/v1` |
+| `NVIDIA_MODEL` | Modelo a usar. Por defecto `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`; tiene que aceptar imagen, video y audio |
+| `CORS_ALLOWED_ORIGINS` | Orígenes del frontend que pueden llamar a la API, separados por coma |
 
-## Fases
-
-Regla: no se da por terminada una fase sin cumplir su criterio de "terminado" (está en la descripción de cada [milestone](https://github.com/Undefined-v2/Rejunte_Bot/milestones)).
-
-| Fase | Qué | MVP |
-|---|---|---|
-| 0 | Cuenta y app de Meta | ✓ |
-| 1 | Webhook y eco | ✓ |
-| 2 | Recibir fotos y audios | ✓ |
-| 3 | Entender la entrada con IA (lista de ingredientes) | ✓ |
-| 4 | Buscar recetas y clasificarlas | ✓ |
-| 5 | Conversación, memoria y preferencias | |
-| 6 | Robustez, errores y costos | |
-| 7 | Deploy y demo | deploy mínimo |
-
-**Trabajo en paralelo (somos 3):** hay tres líneas que se pueden hacer a la vez con datos falsos. Los issues con la label `paralelo` son los puntos de arranque.
-
-1. **WhatsApp (Fases 1 y 2)**: webhook, eco, descarga de media. Se prueba con payloads de ejemplo.
-2. **Entender (Fase 3)**: texto, foto y audio a lista de ingredientes. Se prueba con fotos y audios guardados en disco.
-3. **Recomendar (Fase 4)**: lista de ingredientes a recetas por categoría. Se prueba con una lista escrita a mano.
-
-Lo primero es acordar el contrato de la lista de ingredientes (#22), porque es lo que conecta la línea 2 con la 3.
+Otros ajustes (tope de tokens, razonamiento del modelo, timeout, límites del chat y de subida) están en `src/main/resources/application.properties`.
 
 ## Cómo trabajamos
 
-- `main`: la rama principal. Todo cambio entra por PR desde una rama `feature/...`, con 1 aprobación.
-- Ramas: `feature/<nro-issue>-descripcion-corta` (ej: `feature/3-webhook-whatsapp`), o `fix/...`, `docs/...`.
+- `main`: lo que se presenta. Solo recibe merges desde `develop`.
+- `develop`: integración. Todo PR va hacia acá.
+- Ramas: `feature/<nro-issue>-descripcion-corta` (ej: `feature/3-chat-con-imagenes`), o `fix/...`, `docs/...`.
 - Commits y títulos de PR con [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/): `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`.
 - PRs chicos, con `Closes #N` en la descripción, al menos 1 aprobación y CI en verde.
 - Se mergea con **squash merge**.
@@ -112,10 +123,19 @@ Lo primero es acordar el contrato de la lista de ingredientes (#22), porque es l
 Flujo típico:
 
 ```bash
-git switch main && git pull
-git switch -c feature/3-webhook-whatsapp
+git switch develop && git pull
+git switch -c feature/3-chat-con-imagenes
 # ...cambios...
-git commit -m "feat: recibir mensajes de WhatsApp en el webhook"
-git push -u origin feature/3-webhook-whatsapp
-gh pr create --base main
+git commit -m "feat: aceptar imágenes en el chat"
+git push -u origin feature/3-chat-con-imagenes
+gh pr create --base develop
 ```
+
+## Etapas
+
+1. **IA con texto**: ingredientes por texto, recetas sugeridas.
+2. **Multimedia**: ingredientes por foto, video o audio.
+3. **Memoria**: recuerda la conversación (hoy en memoria; después, persistida) y las preferencias.
+4. **Extras**: favoritos, frontend del chat.
+
+Ver los [milestones](https://github.com/Undefined-v2/Rejunte_Bot/milestones) y los [issues](https://github.com/Undefined-v2/Rejunte_Bot/issues).
