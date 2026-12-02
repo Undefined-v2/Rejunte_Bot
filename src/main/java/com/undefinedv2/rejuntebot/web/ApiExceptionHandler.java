@@ -2,8 +2,10 @@ package com.undefinedv2.rejuntebot.web;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -12,6 +14,7 @@ import com.undefinedv2.rejuntebot.ai.AiBusyException;
 import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.chat.InvalidChatRequestException;
+import com.undefinedv2.rejuntebot.limite.RateLimitExceededException;
 import com.undefinedv2.rejuntebot.media.UnsupportedMediaException;
 
 /** Errores en formato Problem Details (RFC 9457), con un {@code detail} que se puede mostrar al usuario. */
@@ -53,6 +56,14 @@ public class ApiExceptionHandler {
 	ProblemDetail tooLarge(MaxUploadSizeExceededException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE,
 				"Los archivos superan el tamaño máximo permitido.");
+	}
+
+	@ExceptionHandler(RateLimitExceededException.class)
+	ResponseEntity<ProblemDetail> tooManyMessages(RateLimitExceededException ex) {
+		log.warn("Límite de uso superado: {}", ex.getMessage());
+		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+			.header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfterSeconds()))
+			.body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage()));
 	}
 
 	@ExceptionHandler(AiNotConfiguredException.class)
