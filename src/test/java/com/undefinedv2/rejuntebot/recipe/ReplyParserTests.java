@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
+import com.undefinedv2.rejuntebot.recetas.RecipeCategory;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -135,6 +136,38 @@ class ReplyParserTests {
 				"\"uncertainIngredients\":[]", "\"healthyAlternative\":false");
 		// Y se puede volver a leer (el historial se guarda así).
 		assertThat(JSON.readValue(json, Reply.class)).isEqualTo(parser.parse(VALID));
+	}
+
+	@Test
+	void leeLaCategoriaDeCadaReceta() {
+		assertThat(parser.parse(withCategory(40, "\"TASTY\"")).recipes().getFirst().category())
+			.isEqualTo(RecipeCategory.TASTY);
+		assertThat(parser.parse(withCategory(40, "\"munchies\"")).recipes().getFirst().category())
+			.isEqualTo(RecipeCategory.MUNCHIES);
+	}
+
+	@Test
+	void sinCategoriaValidaSeDeduceDelTiempo() {
+		// Inválida o faltante: Rápida si tarda 20 minutos o menos, si no Saludable.
+		assertThat(parser.parse(withCategory(15, "\"POSTRE\"")).recipes().getFirst().category())
+			.isEqualTo(RecipeCategory.QUICK);
+		assertThat(parser.parse(withCategory(20, "null")).recipes().getFirst().category())
+			.isEqualTo(RecipeCategory.QUICK);
+		assertThat(parser.parse(withCategory(40, "\"POSTRE\"")).recipes().getFirst().category())
+			.isEqualTo(RecipeCategory.HEALTHY);
+		assertThat(parser.parse(VALID).recipes().getFirst().category()).isEqualTo(RecipeCategory.HEALTHY);
+	}
+
+	@Test
+	void laCategoriaSaleConSuTexto() {
+		String json = JSON.writeValueAsString(parser.parse(withCategory(40, "\"MUNCHIES\"")));
+
+		assertThat(json).contains("\"category\":\"MUNCHIES\"", "\"categoryLabel\":\"Bajonera\"");
+	}
+
+	private static String withCategory(int timeMinutes, String category) {
+		return VALID.replace("\"timeMinutes\": 40", "\"timeMinutes\": " + timeMinutes)
+			.replace("\"healthyAlternative\": false,", "\"healthyAlternative\": false, \"category\": " + category + ",");
 	}
 
 	@Test

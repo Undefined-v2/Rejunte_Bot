@@ -32,6 +32,10 @@ _Avoid_: receta saludable, sugerencia
 **Receta** de mejor valor nutricional que se ofrece después de la que el usuario pidió explícitamente, con sus mismos **Ingredientes** y como mucho uno o dos **Faltantes**.
 _Avoid_: opción saludable, versión light
 
+**Categoría**:
+Etiqueta que describe una **Receta**: Saludable, Más rica pero menos sana, Bajonera o Rápida. Solo la describe: no cambia qué **Recetas** se proponen ni reemplaza a la **Alternativa saludable**.
+_Avoid_: tipo de receta, etiqueta
+
 **Receta favorita**:
 Copia de una **Receta** que el usuario marcó para tenerla a mano. Es independiente de la **Conversación** donde apareció: sigue existiendo aunque esa Conversación se borre.
 _Avoid_: receta guardada

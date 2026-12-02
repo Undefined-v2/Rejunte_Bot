@@ -61,6 +61,8 @@ interface Recipe {
   missingIngredients: string[];    // Faltantes (puede venir vacío)
   steps: string[];                 // nunca vacío
   healthyAlternative: boolean;     // true si es la Alternativa saludable de un pedido explícito
+  category: "HEALTHY" | "TASTY" | "MUNCHIES" | "QUICK"; // Categoría (ver abajo); siempre viene
+  categoryLabel: string;           // texto de la Categoría para mostrar, en español
 }
 ```
 
@@ -87,6 +89,19 @@ Por defecto, todas las Recetas son las opciones de mejor valor nutricional y lle
 
 Una receta con `healthyAlternative: true` siempre viene después de una con `false`.
 
+### Categoría (`category`)
+
+Cada Receta trae una Categoría que la describe, para mostrarla como etiqueta. No cambia qué Recetas vienen: siguen las reglas de arriba. Por ejemplo, unas milanesas fritas pedidas pueden venir como `TASTY` y su Alternativa saludable como `HEALTHY`.
+
+| `category` | `categoryLabel` | Qué es |
+|---|---|---|
+| `HEALTHY` | Saludable | Verduras, legumbres, proteínas magras o integrales; al horno, vapor, plancha o salteado |
+| `TASTY` | Más rica pero menos sana | Prioriza el sabor: admite fritura, queso, crema y manteca |
+| `MUNCHIES` | Bajonera | Antojo contundente y simple: sándwiches, pizzas, empanadas, algo dulce |
+| `QUICK` | Rápida | 20 minutos o menos en total |
+
+Siempre viene. Si el modelo no elige una válida, el backend pone `QUICK` si `timeMinutes` es 20 o menos, y si no `HEALTHY`. Conviene mostrar `categoryLabel` en vez de traducir `category`.
+
 ### Ejemplo
 
 ```json
@@ -106,7 +121,9 @@ Una receta con `healthyAlternative: true` siempre viene después de una con `fal
       "usedIngredients": ["2 bifes de carne", "1 taza de pan rallado", "2 huevos", "3 papas"],
       "missingIngredients": [],
       "steps": ["Batí los huevos", "..."],
-      "healthyAlternative": false
+      "healthyAlternative": false,
+      "category": "TASTY",
+      "categoryLabel": "Más rica pero menos sana"
     },
     {
       "name": "Milanesas al horno con papas al horno",
@@ -117,7 +134,9 @@ Una receta con `healthyAlternative: true` siempre viene después de una con `fal
       "usedIngredients": ["2 bifes de carne", "1 taza de pan rallado", "2 huevos", "3 papas"],
       "missingIngredients": [],
       "steps": ["Precalentá el horno a 200 °C", "..."],
-      "healthyAlternative": true
+      "healthyAlternative": true,
+      "category": "HEALTHY",
+      "categoryLabel": "Saludable"
     }
   ],
   "webRecipes": [

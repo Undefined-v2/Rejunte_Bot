@@ -31,6 +31,7 @@ import com.undefinedv2.rejuntebot.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.busqueda.BuscadorRecetas;
 import com.undefinedv2.rejuntebot.busqueda.ResultadoBusqueda;
 import com.undefinedv2.rejuntebot.media.MediaKind;
+import com.undefinedv2.rejuntebot.recetas.RecipeCategory;
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
@@ -49,7 +50,7 @@ class ChatControllerTests {
 
 	private static final Reply SUGGESTION = new Reply(List.of("huevos", "papas"), List.of(),
 			List.of(new Recipe("Tortilla de papas", "Clásica", 40, "media", 4, List.of("huevos", "papas"),
-					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false)),
+					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false, RecipeCategory.TASTY)),
 			"¡Mirá lo que podés hacer!");
 
 	@Autowired
@@ -169,6 +170,8 @@ class ChatControllerTests {
 			.andExpect(jsonPath("$.uncertainIngredients").isEmpty())
 			.andExpect(jsonPath("$.recipes[0].name").value("Tortilla de papas"))
 			.andExpect(jsonPath("$.recipes[0].healthyAlternative").value(false))
+			.andExpect(jsonPath("$.recipes[0].category").value("TASTY"))
+			.andExpect(jsonPath("$.recipes[0].categoryLabel").value("Más rica pero menos sana"))
 			.andExpect(jsonPath("$.recipes[0].missingIngredients[0]").value("cebolla"))
 			.andExpect(jsonPath("$.recipes[0].steps.length()").value(3));
 
