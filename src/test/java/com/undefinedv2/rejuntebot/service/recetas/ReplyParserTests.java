@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import com.undefinedv2.rejuntebot.exception.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.model.recetas.NutritionInfo;
+import com.undefinedv2.rejuntebot.model.recetas.PlateBalance;
 import com.undefinedv2.rejuntebot.model.recetas.Recipe;
 import com.undefinedv2.rejuntebot.model.recetas.RecipeCategory;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
@@ -266,6 +267,51 @@ class ReplyParserTests {
 				{"ingredients":["huevos"],"recipes":[{"name":"Huevos revueltos","steps":["Cocinar"],
 				"nutrition":{}}],"message":"ok"}""");
 		assertThat(vacia.recipes().getFirst().nutrition()).isNull();
+	}
+
+	@Test
+	void leeYSerializaElBalanceDelPlato() {
+		String input = VALID.replace("\"healthyAlternative\": false,", """
+				"healthyAlternative": false,
+				"plateBalance": {
+				  "veggiesAndFiber": false,
+				  "protein": true,
+				  "carbs": true,
+				  "healthyFats": true,
+				  "pairingTip": "  Sumale una ensalada rápida de tomate y lechuga.  ",
+				  "extra": "ignorado"
+				},""");
+
+		Reply reply = parser.parse(input);
+		PlateBalance balance = reply.recipes().getFirst().plateBalance();
+
+		assertThat(balance).isEqualTo(new PlateBalance(false, true, true, true,
+				"Sumale una ensalada rápida de tomate y lechuga."));
+
+		String json = JSON.writeValueAsString(reply);
+		assertThat(json).contains("\"plateBalance\":", "\"veggiesAndFiber\":false", "\"protein\":true",
+				"\"carbs\":true", "\"healthyFats\":true",
+				"\"pairingTip\":\"Sumale una ensalada rápida de tomate y lechuga.\"")
+			.doesNotContain("\"empty\"");
+		assertThat(JSON.readValue(json, Reply.class)).isEqualTo(reply);
+	}
+
+	@Test
+	void normalizaBalanceVacioYTipEnBlanco() {
+		Reply tipEnBlanco = parser.parse("""
+				{"ingredients":["huevos"],"recipes":[{"name":"Ensalada completa","steps":["Mezclá"],
+				"plateBalance":{"veggiesAndFiber":true,"protein":true,"carbs":true,"healthyFats":true,"pairingTip":"   "}}],
+				"message":"ok"}""");
+		assertThat(tipEnBlanco.recipes().getFirst().plateBalance())
+			.isEqualTo(new PlateBalance(true, true, true, true, null));
+
+		Reply vacio = parser.parse("""
+				{"ingredients":["huevos"],"recipes":[{"name":"Huevos revueltos","steps":["Cociná"],
+				"plateBalance":{}}],"message":"ok"}""");
+		assertThat(vacio.recipes().getFirst().plateBalance()).isNull();
+
+		Reply omitido = parser.parse(VALID);
+		assertThat(omitido.recipes().getFirst().plateBalance()).isNull();
 	}
 
 	private static String withCategory(int timeMinutes, String category) {
