@@ -76,7 +76,7 @@ class ChatControllerTests {
 		for (int i = 1; i <= 7; i++) {
 			resultados.add(new ResultadoBusqueda("Receta " + i, "https://recetas.com/" + i, "fragmento"));
 		}
-		when(buscadorRecetas.buscar(any(), any())).thenReturn(resultados);
+		when(buscadorRecetas.buscar(any(), any(), any())).thenReturn(resultados);
 
 		String body = mockMvc
 			.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
@@ -89,7 +89,7 @@ class ChatControllerTests {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		verify(buscadorRecetas).buscar(List.of("huevos", "papas"), List.of());
+		verify(buscadorRecetas).buscar(null, List.of("huevos", "papas"), List.of());
 
 		// Las recetas de la web no quedan en el historial.
 		String conversationId = jsonMapper.readTree(body).get("conversationId").asString();
@@ -101,9 +101,24 @@ class ChatControllerTests {
 	}
 
 	@Test
+	void laConsultaDelModeloLlegaAlBuscadorYNoSaleEnLaRespuesta() throws Exception {
+		Reply conConsulta = new Reply(SUGGESTION.ingredients(), List.of(), SUGGESTION.recipes(), SUGGESTION.message(),
+				"receta tortilla de papas al horno");
+		when(aiClient.suggest(any(), any())).thenReturn(conConsulta);
+		when(buscadorRecetas.buscar(any(), any(), any()))
+			.thenReturn(List.of(new ResultadoBusqueda("Tortilla", "https://recetas.com/tortilla", "")));
+
+		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.webRecipes[0].url").value("https://recetas.com/tortilla"))
+			.andExpect(jsonPath("$.webSearchQuery").doesNotExist());
+		verify(buscadorRecetas).buscar("receta tortilla de papas al horno", List.of("huevos", "papas"), List.of());
+	}
+
+	@Test
 	void siElBuscadorFallaLasRecetasDeLaWebVienenVacias() throws Exception {
 		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
-		when(buscadorRecetas.buscar(any(), any())).thenThrow(new AiProviderException("Tavily se cayó"));
+		when(buscadorRecetas.buscar(any(), any(), any())).thenThrow(new AiProviderException("Tavily se cayó"));
 
 		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
 			.andExpect(status().isOk())
@@ -115,7 +130,7 @@ class ChatControllerTests {
 	@Test
 	void sinSearchApiKeyLasRecetasDeLaWebVienenVacias() throws Exception {
 		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
-		when(buscadorRecetas.buscar(any(), any()))
+		when(buscadorRecetas.buscar(any(), any(), any()))
 			.thenThrow(new AiNotConfiguredException("Falta configurar SEARCH_API_KEY."));
 
 		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
@@ -138,13 +153,13 @@ class ChatControllerTests {
 			.andExpect(jsonPath("$.kind").value("guide"))
 			.andExpect(jsonPath("$.webRecipes").isEmpty());
 
-		verify(buscadorRecetas, never()).buscar(any(), any());
+		verify(buscadorRecetas, never()).buscar(any(), any(), any());
 	}
 
 	@Test
 	void streamAvisaQueEstaBuscandoEnLaWeb() throws Exception {
 		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
-		when(buscadorRecetas.buscar(any(), any()))
+		when(buscadorRecetas.buscar(any(), any(), any()))
 			.thenReturn(List.of(new ResultadoBusqueda("Tortilla", "https://recetas.com/tortilla", "")));
 
 		MvcResult result = mockMvc

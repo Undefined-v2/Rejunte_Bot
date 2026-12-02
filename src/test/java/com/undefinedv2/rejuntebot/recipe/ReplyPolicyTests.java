@@ -49,6 +49,22 @@ class ReplyPolicyTests {
 	}
 
 	@Test
+	void loQueLaRecetaUsaYElUsuarioNoTieneEsFaltante() {
+		// Pidió un plato que no puede hacer con lo que tiene: el modelo puso harina y leche como usados.
+		Recipe rolls = new Recipe("Roles de canela", null, 90, "media", 6,
+				List.of("500 g de harina", "1 taza de leche", "1 cucharada de aceite", "jugo de medio limón"),
+				List.of("levadura"), List.of("Amasar"), false, null, null);
+		Reply reply = new Reply(List.of("arroz", "atún", "medio limón"), List.of(), List.of(rolls), "ok");
+
+		Reply result = policy.apply(reply, "buscame recetas de roles de canela", false,
+				List.of(user("tengo arroz, atún y medio limón")));
+
+		Recipe recipe = result.recipes().getFirst();
+		assertThat(recipe.usedIngredients()).containsExactly("1 cucharada de aceite", "jugo de medio limón");
+		assertThat(recipe.missingIngredients()).containsExactly("levadura", "500 g de harina", "1 taza de leche");
+	}
+
+	@Test
 	void unMensajeDeTextoNuncaTraeDudosos() {
 		Reply reply = new Reply(List.of("tomate"), List.of("queso"), List.of(), "¿Eso es queso?");
 
@@ -91,6 +107,10 @@ class ReplyPolicyTests {
 			.extracting(Recipe::healthyAlternative)
 			.containsExactly(false, false);
 		assertThat(policy.apply(reply, "tengo zapallo, quiero zapallo frito", false, List.of()).recipes())
+			.extracting(Recipe::healthyAlternative)
+			.containsExactly(false, true);
+		// Pedir un plato por su nombre también es un pedido explícito.
+		assertThat(policy.apply(reply, "buscame recetas de zapallo relleno", false, List.of()).recipes())
 			.extracting(Recipe::healthyAlternative)
 			.containsExactly(false, true);
 		// Con archivos el pedido puede venir en un audio: se le cree al modelo.

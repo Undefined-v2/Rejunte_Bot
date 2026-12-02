@@ -1,9 +1,11 @@
 package com.undefinedv2.rejuntebot.busqueda;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -22,8 +24,9 @@ import com.undefinedv2.rejuntebot.ai.AiProviderException;
 /**
  * Busca recetas con la API de Tavily ({@code POST /search}).
  *
- * <p>Hace una consulta con los ingredientes seguros y, si hay alguno dudoso, otra con todos.
- * Junta los resultados, saca las URLs repetidas y se queda con los más relevantes.
+ * <p>Si el modelo armó una consulta, busca con esa. Si no, o si no encuentra nada, hace una consulta
+ * con los ingredientes seguros y, si hay alguno dudoso, otra con todos. Junta los resultados, saca
+ * las URLs repetidas y se queda con los más relevantes.
  */
 @Component
 public class TavilyBuscadorRecetas implements BuscadorRecetas {
@@ -32,6 +35,9 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 
 	/** Con más ingredientes la consulta queda tan específica que no encuentra nada. */
 	static final int MAX_INGREDIENTES_POR_CONSULTA = 6;
+
+	/** Tavily acepta hasta 400 caracteres; una consulta de buscador real es mucho más corta. */
+	static final int MAX_LARGO_CONSULTA = 150;
 
 	private final RestClient restClient;
 
@@ -43,12 +49,45 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 	}
 
 	@Override
-	public List<ResultadoBusqueda> buscar(List<String> ingredients, List<String> uncertainIngredients) {
+	public List<ResultadoBusqueda> buscar(String consulta, List<String> ingredients,
+			List<String> uncertainIngredients) {
 		if (!properties.hasApiKey()) {
 			throw new AiNotConfiguredException("Falta configurar SEARCH_API_KEY.");
 		}
-		List<String> consultas = consultas(ingredients, uncertainIngredients);
+		String delModelo = limpiarConsulta(consulta);
+		boolean hayIngredientes = !nombres(ingredients).isEmpty() || !nombres(uncertainIngredients).isEmpty();
+		if (delModelo == null) {
+			return buscarCon(consultas(ingredients, uncertainIngredients));
+		}
+		List<ResultadoBusqueda> resultados = buscarCon(List.of(delModelo));
+		if (resultados.isEmpty() && hayIngredientes) {
+			log.info("Tavily: la consulta del modelo no encontró nada; se busca con los ingredientes");
+			return buscarCon(consultas(ingredients, uncertainIngredients));
+		}
+		return resultados;
+	}
 
+	/**
+	 * Deja la consulta del modelo lista para el buscador: en una línea, no muy larga y con la palabra
+	 * "receta", para que no traiga páginas que no son recetas. {@code null} si no hay consulta.
+	 */
+	static String limpiarConsulta(String consulta) {
+		if (consulta == null) {
+			return null;
+		}
+		String limpia = consulta.replaceAll("\\s+", " ").strip();
+		if (limpia.isEmpty()) {
+			return null;
+		}
+		if (limpia.length() > MAX_LARGO_CONSULTA) {
+			limpia = limpia.substring(0, MAX_LARGO_CONSULTA).strip();
+		}
+		String sinTildes = Normalizer.normalize(limpia.toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+			.replaceAll("\\p{M}", "");
+		return sinTildes.contains("receta") ? limpia : "receta " + limpia;
+	}
+
+	private List<ResultadoBusqueda> buscarCon(List<String> consultas) {
 		List<TavilyResult> todos = new ArrayList<>();
 		for (String consulta : consultas) {
 			todos.addAll(consultar(consulta));
@@ -65,7 +104,7 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 			.limit(properties.maxResults())
 			.map(r -> new ResultadoBusqueda(r.title().strip(), r.url().strip(), r.content() == null ? "" : r.content().strip()))
 			.toList();
-		log.info("Tavily: {} consulta(s), {} resultado(s) únicos", consultas.size(), resultados.size());
+		log.info("Tavily: consultas {}, {} resultado(s) únicos", consultas, resultados.size());
 		return resultados;
 	}
 

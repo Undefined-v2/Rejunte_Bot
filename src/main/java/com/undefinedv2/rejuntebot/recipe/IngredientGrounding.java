@@ -1,6 +1,7 @@
 package com.undefinedv2.rejuntebot.recipe;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +66,32 @@ public class IngredientGrounding {
 			return Reply.guide(guidanceMessage(suggestion));
 		}
 		return suggestion.withIngredients(grounded);
+	}
+
+	/**
+	 * Lo que una Receta dice que usa tiene que estar entre los Ingredientes (o ser un Básico de
+	 * despensa). Cuando el usuario pide un plato que no puede hacer con lo que tiene ("roles de
+	 * canela" con arroz y atún), el modelo a veces pone harina, huevo o leche como si los tuviera:
+	 * esos pasan a Faltantes.
+	 */
+	public Reply moveUngroundedUsedToMissing(Reply reply) {
+		List<String> have = words(String.join("\n", reply.ingredients())).stream()
+			.filter(w -> w.length() >= 3 && !DESCRIPTORS.contains(w))
+			.toList();
+		List<Recipe> recipes = reply.recipes().stream().map(recipe -> {
+			List<String> used = new ArrayList<>();
+			List<String> missing = new ArrayList<>(recipe.missingIngredients());
+			for (String item : recipe.usedIngredients()) {
+				if (PantryBasics.mentionsBasic(item) || isGrounded(item, have)) {
+					used.add(item);
+				}
+				else if (missing.stream().noneMatch(m -> m.equalsIgnoreCase(item))) {
+					missing.add(item);
+				}
+			}
+			return recipe.withIngredients(used, missing);
+		}).toList();
+		return reply.withRecipes(recipes);
 	}
 
 	/**
