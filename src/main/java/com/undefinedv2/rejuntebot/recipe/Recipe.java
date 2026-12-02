@@ -51,6 +51,11 @@ public record Recipe(String name, String description, Integer timeMinutes, Strin
 				healthyAlternative, category, nutrition);
 	}
 
+	public Recipe withIngredients(List<String> newUsed, List<String> newMissing) {
+		return new Recipe(name, description, timeMinutes, difficulty, servings, newUsed, newMissing, steps,
+				healthyAlternative, category, nutrition);
+	}
+
 	public Recipe withHealthyAlternative(boolean value) {
 		return new Recipe(name, description, timeMinutes, difficulty, servings, usedIngredients, missingIngredients,
 				steps, value, category, nutrition);

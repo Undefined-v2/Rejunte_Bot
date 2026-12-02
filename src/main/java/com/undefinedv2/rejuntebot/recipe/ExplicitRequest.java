@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public final class ExplicitRequest {
 
 	private static final Pattern MARKERS = Pattern.compile("\\b(quiero|quisiera|queria|tengo ganas|con ganas"
-			+ "|se me antoja|antojo|me pinta|receta de|haceme|hacime|preparame|frit[oa]s?)\\b");
+			+ "|se me antoja|antojo|me pinta|recetas? de|buscame|como (?:se )?hago|como se hace|haceme|hacime|preparame|frit[oa]s?)\\b");
 
 	private ExplicitRequest() {
 	}

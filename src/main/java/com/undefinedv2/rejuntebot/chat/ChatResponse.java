@@ -13,7 +13,7 @@ import com.undefinedv2.rejuntebot.recipe.ReplyKind;
  * @param kind {@code recipes}, {@code question} (Consulta) o {@code guide} (Guía)
  * @param ingredients los Ingredientes que el usuario tiene según la Conversación
  * @param uncertainIngredients los Ingredientes dudosos a confirmar; solo en una Consulta
- * @param webRecipes recetas reales de la web con esos Ingredientes; solo en una respuesta con Recetas
+ * @param webRecipes recetas reales de la web para ese pedido; solo en una respuesta con Recetas
  */
 public record ChatResponse(UUID conversationId, ReplyKind kind, String message, List<String> ingredients,
 		List<String> uncertainIngredients, List<Recipe> recipes, List<WebRecipe> webRecipes) {

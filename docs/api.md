@@ -85,7 +85,7 @@ interface NutritionInfo {
 
 ### Recetas de la web (`webRecipes`)
 
-En una respuesta con Recetas, el backend busca en la web (con Tavily) recetas reales que usen los mismos Ingredientes y devuelve hasta 5, las más relevantes primero. Son links para mostrar aparte de las Recetas de Rejunte (por ejemplo, "Más recetas en la web"). Si la búsqueda falla o no está configurada, viene vacío y el resto de la respuesta es igual: el frontend no tiene que mostrar ningún error.
+En una respuesta con Recetas, el backend busca en la web (con Tavily) recetas reales de lo que pidió el usuario (la consulta la arma la IA con lo que entendió del mensaje, como el plato pedido; si no armó ninguna, se busca con los Ingredientes) y devuelve hasta 5, las más relevantes primero. Son links para mostrar aparte de las Recetas de Rejunte (por ejemplo, "Más recetas en la web"). Si la búsqueda falla o no está configurada, viene vacío y el resto de la respuesta es igual: el frontend no tiene que mostrar ningún error.
 
 Cómo sigue una Consulta: el usuario contesta con un mensaje común (por ejemplo "sí", "no, es ricota" o "dale, armame algo"). Lo que confirma pasa a ser Ingrediente, lo que corrige queda como lo dijo, y lo que niega o deja sin responder se descarta. La respuesta a ese mensaje nunca es otra Consulta.
 

@@ -14,7 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>Lo que el usuario escribe nunca es dudoso: en un mensaje solo de texto no hay Ingredientes
  * dudosos (si el modelo vuelve a preguntar, lo no confirmado se descarta).</li>
  * <li>En un mensaje solo de texto, los Ingredientes tienen que haberlos nombrado el usuario
- * ({@link IngredientGrounding}).</li>
+ * ({@link IngredientGrounding}), y lo que una Receta usa tiene que estar entre esos Ingredientes
+ * (si no, es un Faltante).</li>
  * <li>En un mensaje solo de texto, una Alternativa saludable solo existe si el usuario hizo un pedido
  * explícito ({@link ExplicitRequest}).</li>
  * <li>Los Básicos de despensa no son Faltantes, salvo que el usuario haya hablado de ellos
@@ -38,6 +39,7 @@ public class ReplyPolicy {
 		if (!hasMedia) {
 			reply = reply.withUncertainIngredients(List.of());
 			reply = grounding.apply(knownText(userText, history), reply);
+			reply = grounding.moveUngroundedUsedToMissing(reply);
 			if (!ExplicitRequest.hasMarkers(text)) {
 				reply = reply.withRecipes(reply.recipes().stream().map(r -> r.withHealthyAlternative(false)).toList());
 			}

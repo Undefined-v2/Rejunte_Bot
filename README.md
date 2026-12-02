@@ -41,7 +41,7 @@ Paso a paso:
 5. **Parseo** (`ReplyParser`). Limpia lo que el modelo agrega alrededor del JSON (`</think>`, cercos de Markdown) y lo convierte en un `Reply`. El tipo de respuesta no se le cree al modelo: sale del contenido.
 6. **Reglas** (`ReplyPolicy`). Corrige lo que el modelo chico suele hacer mal (ver [Reglas](#reglas-que-garantiza-el-código)). Si hace falta, se le pide la respuesta una segunda vez.
 7. **Guardado**. Se guarda el mensaje del usuario y la respuesta en el historial.
-8. **Búsqueda web** (`TavilyBuscadorRecetas`). Solo si la respuesta trae Recetas: se buscan recetas reales con los mismos Ingredientes y se agregan hasta 5 en `webRecipes`. Si falla, la lista viene vacía y el chat sigue andando.
+8. **Búsqueda web** (`TavilyBuscadorRecetas`). Solo si la respuesta trae Recetas: se buscan recetas reales con la consulta que armó el modelo (`webSearchQuery`, a partir de lo que entendió del texto, las fotos, los videos o los audios: por ejemplo, el plato pedido). Si el modelo no armó ninguna, o no encuentra nada, se busca con los Ingredientes. Se agregan hasta 5 en `webRecipes`. Si falla, la lista viene vacía y el chat sigue andando.
 9. **Salida**. Con `/messages` vuelve un `ChatResponse` en JSON. Con `/messages/stream`, `ChatStreamer` manda eventos `progress` y al final un `result` (o un `error`).
 
 ## Paquetes
@@ -67,7 +67,7 @@ Todo está en `src/main/java/com/undefinedv2/rejuntebot/`.
 | | `RecipePrompt` | Las instrucciones del modelo. |
 | | `StreamProgressTracker` | Saca el progreso del JSON a medida que llega. |
 | | `NvidiaConfig`, `NvidiaProperties` | El `RestClient` y la configuración (`nvidia.*`). |
-| `busqueda` | `BuscadorRecetas`, `TavilyBuscadorRecetas` | Busca recetas en la web con Tavily: 1 o 2 consultas, sin URLs repetidas. |
+| `busqueda` | `BuscadorRecetas`, `TavilyBuscadorRecetas` | Busca recetas en la web con Tavily: con la consulta del modelo o, si no hay, con los Ingredientes (1 o 2 consultas), sin URLs repetidas. |
 | | `SearchConfig`, `SearchProperties` | El `RestClient` y la configuración (`search.*`). |
 | `recetas` | `RecipeCategory` | Las 4 Categorías, con su texto y descripción. |
 | `media` | `MediaInspector`, `MediaAttachment` | Valida los archivos por sus bytes y los pasa a data URI. |

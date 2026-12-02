@@ -52,6 +52,8 @@ public class ReplyParser {
 		}
 		String message = output.message() == null ? "" : output.message().strip();
 		List<String> uncertain = output.uncertainIngredients() == null ? List.of() : output.uncertainIngredients();
+		// Si el modelo manda algo que no es texto, se ignora: no vale la pena perder la respuesta por eso.
+		String webSearchQuery = output.webSearchQuery() instanceof String query ? query : null;
 
 		if (!uncertain.isEmpty()) {
 			// Mientras haya dudosos no se proponen Recetas. Si el modelo igual las armó, su mensaje
@@ -71,7 +73,7 @@ public class ReplyParser {
 		recipes = onlyValidAlternatives(recipes);
 		boolean alternativeMissing = Boolean.TRUE.equals(output.explicitRequest()) && !recipes.isEmpty()
 				&& recipes.stream().noneMatch(Recipe::healthyAlternative);
-		return new Parsed(new Reply(output.ingredients(), List.of(), recipes, message), alternativeMissing);
+		return new Parsed(new Reply(output.ingredients(), List.of(), recipes, message, webSearchQuery), alternativeMissing);
 	}
 
 	/**
@@ -122,7 +124,7 @@ public class ReplyParser {
 	/** Lo que escribe el modelo. El {@code kind} que manda se ignora: {@link Reply} lo deduce. */
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	record ModelOutput(Boolean explicitRequest, List<String> ingredients, List<String> uncertainIngredients,
-			List<Recipe> recipes, String message) {
+			List<Recipe> recipes, String message, Object webSearchQuery) {
 	}
 
 }

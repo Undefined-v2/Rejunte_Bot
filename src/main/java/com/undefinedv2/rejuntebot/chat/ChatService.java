@@ -96,8 +96,9 @@ public class ChatService {
 
 	/**
 	 * Le pide la respuesta a la IA, le aplica las reglas del dominio y guarda el intercambio en el
-	 * historial. Si la respuesta trae Recetas, suma recetas reales de la web con los mismos
-	 * Ingredientes; esas no se guardan en el historial.
+	 * historial. Si la respuesta trae Recetas, suma recetas reales de la web, buscadas con la
+	 * consulta que armó el modelo (o con los Ingredientes, si no armó ninguna); esas no se guardan en
+	 * el historial.
 	 */
 	public ChatResponse answer(PreparedMessage message, ProgressListener listener) {
 		List<ConversationTurn> history = conversationStore.history(message.conversationId());
@@ -126,13 +127,15 @@ public class ChatService {
 	 * configurado, devuelve una lista vacía: el chat nunca falla por la búsqueda.
 	 */
 	private List<WebRecipe> searchWebRecipes(Reply reply, ProgressListener listener) {
-		if (reply.kind() != ReplyKind.RECIPES || reply.ingredients().isEmpty()) {
+		boolean sinConsulta = reply.webSearchQuery() == null && reply.ingredients().isEmpty()
+				&& reply.uncertainIngredients().isEmpty();
+		if (reply.kind() != ReplyKind.RECIPES || sinConsulta) {
 			return List.of();
 		}
 		// Fuera del try: si el cliente se fue, la excepción del listener tiene que cortar todo.
 		listener.onProgress(new ChatProgress(ChatProgress.SEARCHING, "Buscando recetas en la web…"));
 		try {
-			return buscadorRecetas.buscar(reply.ingredients(), reply.uncertainIngredients())
+			return buscadorRecetas.buscar(reply.webSearchQuery(), reply.ingredients(), reply.uncertainIngredients())
 				.stream()
 				.limit(MAX_WEB_RECIPES)
 				.map(r -> new WebRecipe(r.titulo(), r.url()))

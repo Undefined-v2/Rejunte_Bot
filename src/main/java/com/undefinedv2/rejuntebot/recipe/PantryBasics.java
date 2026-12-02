@@ -36,6 +36,13 @@ final class PantryBasics {
 		return reply.withRecipes(recipes);
 	}
 
+	private static final Pattern BASIC_WORD = Pattern.compile("\\b(sal|pimienta|agua|aceite)\\b");
+
+	/** Si el texto nombra un Básico de despensa ("2 cucharadas de aceite", "sal y pimienta"). */
+	static boolean mentionsBasic(String item) {
+		return BASIC_WORD.matcher(normalize(item)).find();
+	}
+
 	private static boolean isAssumedBasic(String item, String said) {
 		Matcher matcher = PANTRY_BASIC.matcher(normalize(item));
 		if (!matcher.matches()) {

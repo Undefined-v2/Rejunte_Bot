@@ -68,7 +68,7 @@ class TavilyBuscadorRecetasTests {
 			.andExpect(jsonPath("$.query").value("receta con papa huevo cebolla"))
 			.andRespond(withSuccess(recurso("/busqueda/tavily-papa-huevo-cebolla.json"), MediaType.APPLICATION_JSON));
 
-		List<ResultadoBusqueda> resultados = buscador.buscar(SEGUROS, DUDOSOS);
+		List<ResultadoBusqueda> resultados = buscador.buscar(null, SEGUROS, DUDOSOS);
 
 		server.verify();
 		assertThat(resultados).extracting(ResultadoBusqueda::url)
@@ -87,17 +87,57 @@ class TavilyBuscadorRecetasTests {
 			.andExpect(jsonPath("$.max_results").value(1))
 			.andRespond(withSuccess(recurso("/busqueda/tavily-papa-huevo.json"), MediaType.APPLICATION_JSON));
 
-		List<ResultadoBusqueda> resultados = buscador.buscar(List.of("papa"), List.of());
+		List<ResultadoBusqueda> resultados = buscador.buscar(null, List.of("papa"), List.of());
 
 		server.verify();
 		assertThat(resultados).hasSize(1);
 	}
 
 	@Test
+	void conUnaConsultaDelModeloBuscaSoloConEsa() throws IOException {
+		TavilyBuscadorRecetas buscador = buscador("tvly-test", 10);
+		server.expect(requestTo(BASE_URL + "/search"))
+			.andExpect(jsonPath("$.query").value("receta roles de canela caseros"))
+			.andRespond(withSuccess(recurso("/busqueda/tavily-papa-huevo.json"), MediaType.APPLICATION_JSON));
+
+		List<ResultadoBusqueda> resultados = buscador.buscar("receta roles de canela caseros",
+				List.of("arroz", "atún"), List.of());
+
+		server.verify();
+		assertThat(resultados).isNotEmpty();
+	}
+
+	@Test
+	void siLaConsultaDelModeloNoEncuentraNadaBuscaConLosIngredientes() throws IOException {
+		TavilyBuscadorRecetas buscador = buscador("tvly-test", 10);
+		server.expect(requestTo(BASE_URL + "/search"))
+			.andExpect(jsonPath("$.query").value("receta algo rarísimo"))
+			.andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo(BASE_URL + "/search"))
+			.andExpect(jsonPath("$.query").value("receta con papa"))
+			.andRespond(withSuccess(recurso("/busqueda/tavily-papa-huevo.json"), MediaType.APPLICATION_JSON));
+
+		List<ResultadoBusqueda> resultados = buscador.buscar("algo rarísimo", List.of("papa"), List.of());
+
+		server.verify();
+		assertThat(resultados).isNotEmpty();
+	}
+
+	@Test
+	void limpiaLaConsultaDelModelo() {
+		assertThat(TavilyBuscadorRecetas.limpiarConsulta("  Receta   de\nguiso de lentejas ")).isEqualTo("Receta de guiso de lentejas");
+		assertThat(TavilyBuscadorRecetas.limpiarConsulta("tarta de zapallitos")).isEqualTo("receta tarta de zapallitos");
+		assertThat(TavilyBuscadorRecetas.limpiarConsulta("  ")).isNull();
+		assertThat(TavilyBuscadorRecetas.limpiarConsulta(null)).isNull();
+		assertThat(TavilyBuscadorRecetas.limpiarConsulta("receta " + "a".repeat(300)))
+			.hasSize(TavilyBuscadorRecetas.MAX_LARGO_CONSULTA);
+	}
+
+	@Test
 	void sinApiKeyNoLlamaATavily() {
 		TavilyBuscadorRecetas buscador = buscador("", 10);
 
-		assertThatThrownBy(() -> buscador.buscar(SEGUROS, DUDOSOS)).isInstanceOf(AiNotConfiguredException.class)
+		assertThatThrownBy(() -> buscador.buscar(null, SEGUROS, DUDOSOS)).isInstanceOf(AiNotConfiguredException.class)
 			.hasMessageContaining("SEARCH_API_KEY");
 		server.verify();
 	}
@@ -109,7 +149,7 @@ class TavilyBuscadorRecetasTests {
 			.andRespond(withStatus(HttpStatus.UNAUTHORIZED).body("{\"detail\":{\"error\":\"Unauthorized\"}}")
 				.contentType(MediaType.APPLICATION_JSON));
 
-		assertThatThrownBy(() -> buscador.buscar(SEGUROS, DUDOSOS)).isInstanceOf(AiProviderException.class)
+		assertThatThrownBy(() -> buscador.buscar(null, SEGUROS, DUDOSOS)).isInstanceOf(AiProviderException.class)
 			.hasMessageContaining("401");
 	}
 

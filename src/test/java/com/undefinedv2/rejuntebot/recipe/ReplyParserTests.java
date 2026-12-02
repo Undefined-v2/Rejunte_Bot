@@ -37,6 +37,19 @@ class ReplyParserTests {
 			}""";
 
 	@Test
+	void leeLaConsultaParaLaWebEIgnoraUnaQueNoEsTexto() {
+		String conConsulta = VALID.replace("\"message\":", "\"webSearchQuery\": \" receta tortilla de papas \",\n  \"message\":");
+		assertThat(parser.parse(conConsulta).webSearchQuery()).isEqualTo("receta tortilla de papas");
+
+		String conObjeto = VALID.replace("\"message\":", "\"webSearchQuery\": {\"q\": \"tortilla\"},\n  \"message\":");
+		Reply reply = parser.parse(conObjeto);
+		assertThat(reply.webSearchQuery()).isNull();
+		assertThat(reply.recipes()).hasSize(1);
+
+		assertThat(parser.parse(VALID).webSearchQuery()).isNull();
+	}
+
+	@Test
 	void parseaUnaRespuestaConRecetas() {
 		Reply reply = parser.parse(VALID);
 
