@@ -34,6 +34,13 @@ El modelo es chico y no siempre sigue el prompt (ver [ADR 0001](docs/adr/0001-ne
 - **Alternativa saludable** (`ReplyParser`, `ExplicitRequest`): solo existe si hubo un pedido explícito, y va después de la Receta pedida. Si el modelo no la agrega, se le pide una vez más.
 - **Sin Recetas mientras haya dudosos** (`Reply`, `ReplyParser`).
 
+### En pausa
+
+Estas piezas están en el código y tienen tests, pero todavía no están conectadas al chat:
+
+- **Búsqueda de recetas en la web** (`busqueda/`, con [Tavily](https://tavily.com)): buscar recetas reales con su URL a partir de los Ingredientes.
+- **Categorías de recetas** (`recetas/RecipeCategory`, `RecetasPrompt`): clasificar las Recetas por categoría. Cuando se ponga en marcha, la categoría entra al [glosario](GLOSSARY.md).
+
 ## Requisitos
 
 - JDK 21 o superior

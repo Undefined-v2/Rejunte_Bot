@@ -18,9 +18,6 @@ import org.springframework.web.client.RestClientResponseException;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
-import com.undefinedv2.rejuntebot.ingredientes.Confianza;
-import com.undefinedv2.rejuntebot.ingredientes.Ingrediente;
-import com.undefinedv2.rejuntebot.ingredientes.ListaIngredientes;
 
 /**
  * Busca recetas con la API de Tavily ({@code POST /search}).
@@ -46,11 +43,11 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 	}
 
 	@Override
-	public List<ResultadoBusqueda> buscar(ListaIngredientes ingredientes) {
+	public List<ResultadoBusqueda> buscar(List<String> ingredients, List<String> uncertainIngredients) {
 		if (!properties.hasApiKey()) {
 			throw new AiNotConfiguredException("Falta configurar SEARCH_API_KEY.");
 		}
-		List<String> consultas = consultas(ingredientes);
+		List<String> consultas = consultas(ingredients, uncertainIngredients);
 
 		List<TavilyResult> todos = new ArrayList<>();
 		for (String consulta : consultas) {
@@ -72,25 +69,17 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 		return resultados;
 	}
 
-	/** Arma 1 o 2 consultas en español a partir de los ingredientes. */
-	static List<String> consultas(ListaIngredientes ingredientes) {
-		if (ingredientes == null || ingredientes.ingredientes() == null) {
+	/**
+	 * Arma 1 o 2 consultas en español: una con los Ingredientes seguros y, si hay dudosos, otra con
+	 * todos.
+	 */
+	static List<String> consultas(List<String> ingredients, List<String> uncertainIngredients) {
+		List<String> seguros = nombres(ingredients);
+		List<String> todos = new ArrayList<>(seguros);
+		todos.addAll(nombres(uncertainIngredients));
+		if (todos.isEmpty()) {
 			throw new IllegalArgumentException("La lista de ingredientes está vacía");
 		}
-		List<Ingrediente> validos = ingredientes.ingredientes()
-			.stream()
-			.filter(Objects::nonNull)
-			.filter(i -> i.nombre() != null && !i.nombre().isBlank())
-			.toList();
-		if (validos.isEmpty()) {
-			throw new IllegalArgumentException("La lista de ingredientes está vacía");
-		}
-
-		List<String> seguros = validos.stream()
-			.filter(i -> i.confianza() != Confianza.DUDOSO)
-			.map(i -> i.nombre().strip())
-			.toList();
-		List<String> todos = validos.stream().map(i -> i.nombre().strip()).toList();
 
 		List<String> consultas = new ArrayList<>();
 		if (!seguros.isEmpty()) {
@@ -100,6 +89,11 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 			consultas.add(consulta(todos));
 		}
 		return consultas;
+	}
+
+	private static List<String> nombres(List<String> lista) {
+		return lista == null ? List.of()
+				: lista.stream().filter(Objects::nonNull).map(String::strip).filter(n -> !n.isEmpty()).toList();
 	}
 
 	private static String consulta(List<String> nombres) {

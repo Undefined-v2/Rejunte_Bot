@@ -1,17 +1,16 @@
 package com.undefinedv2.rejuntebot.recetas;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
 
-import com.undefinedv2.rejuntebot.ingredientes.Confianza;
-import com.undefinedv2.rejuntebot.ingredientes.Ingrediente;
-import com.undefinedv2.rejuntebot.ingredientes.ListaIngredientes;
-
 /**
  * Arma el prompt para buscar recetas. Se divide en dos partes, igual que la Responses API:
- * {@link #instrucciones()} va en el campo {@code instructions} y {@link #entrada(ListaIngredientes)}
+ * {@link #instrucciones()} va en el campo {@code instructions} y {@link #entrada(List, List)}
  * en el campo {@code input}.
  *
  * <p>Las categorías salen de {@link RecipeCategory}, así su definición vive en un solo lugar.
@@ -54,26 +53,23 @@ public class RecetasPrompt {
 		return PLANTILLA.formatted(categorias, RECETAS_MIN, RECETAS_MAX, MAX_INGREDIENTES_FALTANTES);
 	}
 
-	public String entrada(ListaIngredientes lista) {
-		if (lista == null || lista.ingredientes() == null || lista.ingredientes().isEmpty()) {
+	/**
+	 * @param ingredients los Ingredientes del usuario
+	 * @param uncertainIngredients los Ingredientes dudosos; se marcan con {@code [no seguro]}
+	 */
+	public String entrada(List<String> ingredients, List<String> uncertainIngredients) {
+		Stream<String> seguros = nombres(ingredients).map(n -> "- " + n);
+		Stream<String> dudosos = nombres(uncertainIngredients).map(n -> "- " + n + " [no seguro]");
+		List<String> lineas = Stream.concat(seguros, dudosos).toList();
+		if (lineas.isEmpty()) {
 			throw new IllegalArgumentException("La lista de ingredientes está vacía");
 		}
-		return lista.ingredientes()
-			.stream()
-			.map(RecetasPrompt::linea)
-			.collect(Collectors.joining("\n", "Ingredientes que tengo:\n", ""));
+		return "Ingredientes que tengo:\n" + String.join("\n", lineas);
 	}
 
-	private static String linea(Ingrediente ingrediente) {
-		StringBuilder linea = new StringBuilder("- ").append(ingrediente.nombre());
-		String cantidad = ingrediente.cantidadAproximada();
-		if (cantidad != null && !cantidad.isBlank()) {
-			linea.append(" (").append(cantidad).append(")");
-		}
-		if (ingrediente.confianza() == Confianza.DUDOSO) {
-			linea.append(" [no seguro]");
-		}
-		return linea.toString();
+	private static Stream<String> nombres(List<String> lista) {
+		return lista == null ? Stream.empty()
+				: lista.stream().filter(Objects::nonNull).map(String::strip).filter(n -> !n.isEmpty());
 	}
 
 }

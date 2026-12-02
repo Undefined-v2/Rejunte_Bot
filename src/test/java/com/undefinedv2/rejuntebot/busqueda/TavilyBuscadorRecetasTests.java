@@ -24,11 +24,6 @@ import org.springframework.web.client.RestClient;
 
 import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
-import com.undefinedv2.rejuntebot.ingredientes.Confianza;
-import com.undefinedv2.rejuntebot.ingredientes.Ingrediente;
-import com.undefinedv2.rejuntebot.ingredientes.ListaIngredientes;
-
-import tools.jackson.databind.json.JsonMapper;
 
 class TavilyBuscadorRecetasTests {
 
@@ -52,11 +47,10 @@ class TavilyBuscadorRecetasTests {
 		}
 	}
 
-	private static ListaIngredientes heladera() throws IOException {
-		try (InputStream json = TavilyBuscadorRecetasTests.class.getResourceAsStream("/ingredientes/heladera.json")) {
-			return JsonMapper.builder().build().readValue(json, ListaIngredientes.class);
-		}
-	}
+	/** Una heladera con papa y huevo, y algo que podría ser cebolla. */
+	private static final List<String> SEGUROS = List.of("papa", "huevo");
+
+	private static final List<String> DUDOSOS = List.of("cebolla");
 
 	@Test
 	void buscaConLosSegurosYDespuesConTodosYSacaRepetidos() throws IOException {
@@ -74,7 +68,7 @@ class TavilyBuscadorRecetasTests {
 			.andExpect(jsonPath("$.query").value("receta con papa huevo cebolla"))
 			.andRespond(withSuccess(recurso("/busqueda/tavily-papa-huevo-cebolla.json"), MediaType.APPLICATION_JSON));
 
-		List<ResultadoBusqueda> resultados = buscador.buscar(heladera());
+		List<ResultadoBusqueda> resultados = buscador.buscar(SEGUROS, DUDOSOS);
 
 		server.verify();
 		assertThat(resultados).extracting(ResultadoBusqueda::url)
@@ -88,14 +82,12 @@ class TavilyBuscadorRecetasTests {
 	@Test
 	void respetaElMaximoDeResultados() throws IOException {
 		TavilyBuscadorRecetas buscador = buscador("tvly-test", 1);
-		ListaIngredientes soloSeguros = new ListaIngredientes(
-				List.of(new Ingrediente("papa", "4 unidades", Confianza.SEGURO)));
 		server.expect(requestTo(BASE_URL + "/search"))
 			.andExpect(jsonPath("$.query").value("receta con papa"))
 			.andExpect(jsonPath("$.max_results").value(1))
 			.andRespond(withSuccess(recurso("/busqueda/tavily-papa-huevo.json"), MediaType.APPLICATION_JSON));
 
-		List<ResultadoBusqueda> resultados = buscador.buscar(soloSeguros);
+		List<ResultadoBusqueda> resultados = buscador.buscar(List.of("papa"), List.of());
 
 		server.verify();
 		assertThat(resultados).hasSize(1);
@@ -105,7 +97,7 @@ class TavilyBuscadorRecetasTests {
 	void sinApiKeyNoLlamaATavily() {
 		TavilyBuscadorRecetas buscador = buscador("", 10);
 
-		assertThatThrownBy(() -> buscador.buscar(heladera())).isInstanceOf(AiNotConfiguredException.class)
+		assertThatThrownBy(() -> buscador.buscar(SEGUROS, DUDOSOS)).isInstanceOf(AiNotConfiguredException.class)
 			.hasMessageContaining("SEARCH_API_KEY");
 		server.verify();
 	}
@@ -117,39 +109,32 @@ class TavilyBuscadorRecetasTests {
 			.andRespond(withStatus(HttpStatus.UNAUTHORIZED).body("{\"detail\":{\"error\":\"Unauthorized\"}}")
 				.contentType(MediaType.APPLICATION_JSON));
 
-		assertThatThrownBy(() -> buscador.buscar(heladera())).isInstanceOf(AiProviderException.class)
+		assertThatThrownBy(() -> buscador.buscar(SEGUROS, DUDOSOS)).isInstanceOf(AiProviderException.class)
 			.hasMessageContaining("401");
 	}
 
 	@Test
 	void armaUnaSolaConsultaSiNoHayDudosos() {
-		ListaIngredientes lista = new ListaIngredientes(List.of(new Ingrediente("arroz", null, Confianza.SEGURO),
-				new Ingrediente("atún", "1 lata", Confianza.SEGURO)));
-
-		assertThat(TavilyBuscadorRecetas.consultas(lista)).containsExactly("receta con arroz atún");
+		assertThat(TavilyBuscadorRecetas.consultas(List.of("arroz", "atún"), List.of()))
+			.containsExactly("receta con arroz atún");
 	}
 
 	@Test
 	void armaSoloLaConsultaConTodosSiSonTodosDudosos() {
-		ListaIngredientes lista = new ListaIngredientes(List.of(new Ingrediente("queso", null, Confianza.DUDOSO)));
-
-		assertThat(TavilyBuscadorRecetas.consultas(lista)).containsExactly("receta con queso");
+		assertThat(TavilyBuscadorRecetas.consultas(List.of(), List.of("queso"))).containsExactly("receta con queso");
 	}
 
 	@Test
 	void limitaLaCantidadDeIngredientesPorConsulta() {
-		List<Ingrediente> muchos = List.of("a", "b", "c", "d", "e", "f", "g", "h")
-			.stream()
-			.map(n -> new Ingrediente(n, null, Confianza.SEGURO))
-			.toList();
-
-		assertThat(TavilyBuscadorRecetas.consultas(new ListaIngredientes(muchos)))
+		assertThat(TavilyBuscadorRecetas.consultas(List.of("a", "b", "c", "d", "e", "f", "g", "h"), List.of()))
 			.containsExactly("receta con a b c d e f");
 	}
 
 	@Test
 	void rechazaUnaListaVacia() {
-		assertThatThrownBy(() -> TavilyBuscadorRecetas.consultas(new ListaIngredientes(List.of())))
+		assertThatThrownBy(() -> TavilyBuscadorRecetas.consultas(List.of(), List.of()))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> TavilyBuscadorRecetas.consultas(List.of(" "), null))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 

@@ -3,16 +3,9 @@ package com.undefinedv2.rejuntebot.recetas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.InputStream;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-
-import com.undefinedv2.rejuntebot.ingredientes.Confianza;
-import com.undefinedv2.rejuntebot.ingredientes.Ingrediente;
-import com.undefinedv2.rejuntebot.ingredientes.ListaIngredientes;
-
-import tools.jackson.databind.json.JsonMapper;
 
 class RecetasPromptTest {
 
@@ -40,28 +33,22 @@ class RecetasPromptTest {
 	}
 
 	@Test
-	void laEntradaListaLosIngredientesDelJsonDeEjemplo() throws Exception {
-		InputStream json = getClass().getResourceAsStream("/ingredientes/heladera.json");
-		ListaIngredientes lista = JsonMapper.builder().build().readValue(json, ListaIngredientes.class);
-
-		assertThat(prompt.entrada(lista)).isEqualTo("""
+	void laEntradaListaLosIngredientesYMarcaLosDudosos() {
+		assertThat(prompt.entrada(List.of("papa", "huevo"), List.of("cebolla"))).isEqualTo("""
 				Ingredientes que tengo:
-				- papa (4 unidades)
-				- huevo (6 unidades)
-				- cebolla (1 unidad) [no seguro]""");
+				- papa
+				- huevo
+				- cebolla [no seguro]""");
 	}
 
 	@Test
-	void laEntradaOmiteLaCantidadSiNoViene() {
-		ListaIngredientes lista = new ListaIngredientes(List.of(new Ingrediente("arroz", null, Confianza.SEGURO)));
-
-		assertThat(prompt.entrada(lista)).endsWith("- arroz");
+	void laEntradaIgnoraNombresVacios() {
+		assertThat(prompt.entrada(List.of("arroz", " "), null)).isEqualTo("Ingredientes que tengo:\n- arroz");
 	}
 
 	@Test
 	void laEntradaRechazaUnaListaVacia() {
-		assertThatThrownBy(() -> prompt.entrada(new ListaIngredientes(List.of())))
-			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> prompt.entrada(List.of(), List.of())).isInstanceOf(IllegalArgumentException.class);
 	}
 
 }
