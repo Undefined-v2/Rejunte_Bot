@@ -16,6 +16,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param temperature temperatura de muestreo
  * @param enableThinking si el modelo razona antes de responder (más lento, a veces mejor)
  * @param timeout cuánto esperar la respuesta; un video puede tardar
+ * @param maxRetries cuántas veces reintentar si la API responde 429
+ * @param retryWait espera antes del primer reintento, si la API no dice cuánto; después se duplica
+ * @param maxRetryWait espera máxima por reintento; si la API pide más, no se reintenta
  */
 @ConfigurationProperties("nvidia")
 public record NvidiaProperties(String apiKey,
@@ -24,7 +27,10 @@ public record NvidiaProperties(String apiKey,
 		@DefaultValue("4096") int maxTokens,
 		@DefaultValue("0.3") double temperature,
 		@DefaultValue("false") boolean enableThinking,
-		@DefaultValue("120s") Duration timeout) {
+		@DefaultValue("120s") Duration timeout,
+		@DefaultValue("2") int maxRetries,
+		@DefaultValue("2s") Duration retryWait,
+		@DefaultValue("10s") Duration maxRetryWait) {
 
 	public boolean hasApiKey() {
 		return apiKey != null && !apiKey.isBlank();

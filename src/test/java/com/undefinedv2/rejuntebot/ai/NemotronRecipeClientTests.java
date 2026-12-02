@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
@@ -16,6 +17,7 @@ import java.util.List;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -48,7 +50,7 @@ class NemotronRecipeClientTests {
 
 	private NemotronRecipeClient client(String apiKey) {
 		NvidiaProperties properties = new NvidiaProperties(apiKey, BASE_URL, MODEL, 4096, 0.6, false,
-				Duration.ofSeconds(5));
+				Duration.ofSeconds(5), 2, Duration.ofMillis(1), Duration.ofSeconds(10));
 		RestClient.Builder builder = RestClient.builder()
 			.baseUrl(BASE_URL)
 			.defaultHeader("Authorization", "Bearer " + apiKey);
@@ -219,6 +221,114 @@ class NemotronRecipeClientTests {
 
 		assertThatThrownBy(() -> client.suggest(new RecipeRequest("tomates", List.of(), List.of())))
 			.isInstanceOf(AiProviderException.class);
+	}
+
+	@Test
+	void anteUn429EsperaAvisaYReintenta() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429(null);
+		respond429(null);
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse(ANSWER, "stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		List<ChatProgress> progress = new ArrayList<>();
+		Reply reply = client.suggest(new RecipeRequest("tomates", List.of(), List.of()), progress::add);
+
+		assertThat(reply.recipes()).hasSize(2);
+		assertThat(progress).extracting(ChatProgress::stage)
+			.containsSubsequence(ChatProgress.ANALYZING, ChatProgress.WAITING, ChatProgress.WAITING,
+					ChatProgress.INGREDIENTS);
+		server.verify();
+	}
+
+	@Test
+	void siElRetryAfterEsCortoLoRespeta() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429("1");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse(ANSWER, "stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		long start = System.nanoTime();
+		client.suggest(new RecipeRequest("tomates", List.of(), List.of()));
+
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(950));
+		server.verify();
+	}
+
+	@Test
+	void siElRetryAfterNoEsUnNumeroUsaLaEsperaPorDefecto() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429("Wed, 21 Oct 2026 07:28:00 GMT");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse(ANSWER, "stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		assertThat(client.suggest(new RecipeRequest("tomates", List.of(), List.of())).recipes()).hasSize(2);
+		server.verify();
+	}
+
+	@Test
+	void siElRetryAfterEsLargoNoReintenta() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429("60");
+
+		assertThatThrownBy(() -> client.suggest(new RecipeRequest("tomates", List.of(), List.of())))
+			.isInstanceOf(AiBusyException.class);
+		server.verify();
+	}
+
+	@Test
+	void siSigueEl429SeRinde() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429(null);
+		respond429(null);
+		respond429(null);
+
+		assertThatThrownBy(() -> client.suggest(new RecipeRequest("tomates", List.of(), List.of())))
+			.isInstanceOf(AiBusyException.class);
+		server.verify();
+	}
+
+	@Test
+	void siSeInterrumpeLaEsperaNoReintenta() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429("5");
+
+		try {
+			assertThatThrownBy(() -> client.suggest(new RecipeRequest("tomates", List.of(), List.of()), p -> {
+				if (p.stage().equals(ChatProgress.WAITING)) {
+					Thread.currentThread().interrupt();
+				}
+			})).isInstanceOf(AiProviderException.class).isNotInstanceOf(AiBusyException.class);
+			assertThat(Thread.currentThread().isInterrupted()).isTrue();
+		}
+		finally {
+			Thread.interrupted();
+		}
+		server.verify();
+	}
+
+	@Test
+	void siLaAlternativaSaludableDa429QuedaLaPrimeraRespuesta() {
+		NemotronRecipeClient client = client("clave-test");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse("""
+					{"explicitRequest":true,"ingredients":["carne"],"recipes":[
+					{"name":"Milanesas fritas","steps":["Freír"]}],"message":"ok"}""", "stop", false),
+					MediaType.TEXT_EVENT_STREAM));
+		respond429("60");
+
+		Reply reply = client.suggest(new RecipeRequest("quiero milanesas fritas", List.of(), List.of()));
+
+		assertThat(reply.recipes()).extracting(r -> r.name()).containsExactly("Milanesas fritas");
+		server.verify();
+	}
+
+	private void respond429(String retryAfter) {
+		var response = withStatus(HttpStatus.TOO_MANY_REQUESTS);
+		if (retryAfter != null) {
+			response.header("Retry-After", retryAfter);
+		}
+		server.expect(requestTo(BASE_URL + "/chat/completions")).andRespond(response);
 	}
 
 	@Test

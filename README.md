@@ -139,7 +139,7 @@ Ejemplo de respuesta (recortada):
 }
 ```
 
-Los errores vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457), con un `detail` que se puede mostrar al usuario: 400 (mensaje inválido), 413 (archivo muy grande), 415 (formato no soportado), 502 (falló la IA) y 503 (falta la API key de NVIDIA).
+Los errores vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457), con un `detail` que se puede mostrar al usuario: 400 (mensaje inválido), 413 (archivo muy grande), 415 (formato no soportado), 502 (falló la IA) y 503 (falta la API key de NVIDIA, o la IA está saturada).
 
 ## Decisiones de diseño
 
@@ -148,6 +148,7 @@ Los errores vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/r
 - **Historial en memoria, sin base de datos.** No hay cuentas ([ADR 0002](docs/adr/0002-sin-cuentas-ni-base-de-datos.md)). `ConversationStore` guarda los últimos 10 mensajes de hasta 1000 Conversaciones y descarta la que se usó hace más tiempo. Se pierde al reiniciar.
 - **La búsqueda web nunca rompe el chat.** Si Tavily falla o falta `SEARCH_API_KEY`, se loguea un warn y `webRecipes` viene vacío. Las recetas de la web no se guardan en el historial.
 - **La Categoría es solo una etiqueta.** No cambia qué Recetas se proponen: la regla de recetas nutritivas y la Alternativa saludable siguen igual. El texto de las categorías en el prompt se genera desde `RecipeCategory`, así no se desincroniza, y si el modelo no manda una válida hay un fallback.
+- **Reintento ante un 429.** Si NVIDIA responde que hay demasiados pedidos, `NemotronRecipeClient` espera lo que diga `Retry-After` (o 2 y 4 s) y reintenta hasta 2 veces, avisando con la etapa `waiting`. Si pide más de 10 s o sigue saturada, se responde 503 para no dejar al usuario colgado.
 - **Streaming con heartbeat.** Con un video, el modelo puede tardar un minuto sin escribir nada. `ChatStreamer` manda un comentario `: ping` cada 15 s para que los proxies no corten la conexión. Si el cliente se va, se interrumpe el pedido a NVIDIA.
 - **El modelo no decide el tipo de respuesta.** `Reply` lo deduce: con dudosos es una Consulta, con Recetas es `recipes` y sin Recetas es una Guía.
 

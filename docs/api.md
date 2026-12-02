@@ -204,6 +204,7 @@ Etapas (`stage`). El texto para mostrar siempre viene en `message`; conviene tol
 | `ingredients` | El modelo terminó de reconocer los Ingredientes y va a armar Recetas (no aparece en una Consulta ni en una Guía) |
 | `recipe` | Empieza cada Receta |
 | `searching` | Las Recetas están listas y el backend busca recetas en la web (solo en una respuesta con Recetas) |
+| `waiting` | La IA está saturada (429): el backend espera unos segundos y reintenta |
 
 A veces el backend le pide la respuesta al modelo una segunda vez (por ejemplo, si faltó la Alternativa saludable). Por eso las etapas pueden repetirse: hay que mostrar siempre la última.
 
@@ -230,7 +231,7 @@ Vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`ap
 | 415 | Formato de archivo no soportado (`detail` nombra el archivo) | Respuesta HTTP, antes de abrir el stream |
 | 500 | Error inesperado | Evento `error` |
 | 502 | La IA falló o respondió algo inválido | Evento `error` |
-| 503 | Falta configurar `NVIDIA_API_KEY` | Evento `error` |
+| 503 | Falta configurar `NVIDIA_API_KEY`, o la IA está saturada y no alcanzó con reintentar (`detail` dice cuál) | Evento `error` |
 
 En el stream, hay que mirar `response.ok` y el `Content-Type` antes de leer eventos. Si el stream se corta sin `result` ni `error`, es un error de red.
 

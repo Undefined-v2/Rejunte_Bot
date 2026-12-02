@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
@@ -40,7 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>
  * La respuesta se pide en streaming (Server-Sent Events) para poder avisar el progreso mientras
- * el modelo escribe; al final se valida el JSON completo.
+ * el modelo escribe; al final se valida el JSON completo. Si la API responde 429 (demasiados
+ * pedidos), se espera y se reintenta.
  */
 @Component
 public class NemotronRecipeClient implements RecipeAIClient {
@@ -78,11 +82,49 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		// El usuario pidió algo explícito y el modelo no sumó la Alternativa saludable: se le pide una
 		// vez más. Si tampoco la agrega, queda la primera respuesta.
 		log.debug("Falta la alternativa saludable; se pide de nuevo");
-		ReplyParser.Parsed retry = call(buildBody(request, RecipePrompt.ADD_HEALTHY_ALTERNATIVE), listener);
+		ReplyParser.Parsed retry;
+		try {
+			retry = call(buildBody(request, RecipePrompt.ADD_HEALTHY_ALTERNATIVE), listener);
+		}
+		catch (AiBusyException ex) {
+			log.warn("NVIDIA está saturada; queda la respuesta sin alternativa saludable");
+			return parsed.reply();
+		}
 		return retry.alternativeMissing() ? parsed.reply() : retry.reply();
 	}
 
+	/** Hace el pedido y, si la API responde 429, espera y reintenta hasta {@code nvidia.max-retries} veces. */
 	private ReplyParser.Parsed call(Map<String, Object> body, ProgressListener listener) {
+		for (int attempt = 0;; attempt++) {
+			try {
+				return callOnce(body, listener);
+			}
+			catch (TooManyRequestsException ex) {
+				Duration wait = ex.retryAfter != null ? ex.retryAfter
+						: properties.retryWait().multipliedBy(1L << attempt);
+				if (attempt >= properties.maxRetries() || wait.compareTo(properties.maxRetryWait()) > 0) {
+					throw new AiBusyException("NVIDIA respondió 429 y no se pudo reintentar (intentos: " + (attempt + 1)
+							+ ", espera: " + wait + ").");
+				}
+				log.warn("NVIDIA respondió 429; se reintenta en {}", wait);
+				listener.onProgress(new ChatProgress(ChatProgress.WAITING, "La IA está ocupada, probamos de nuevo…"));
+				pause(wait);
+			}
+		}
+	}
+
+	private static void pause(Duration wait) {
+		try {
+			Thread.sleep(wait);
+		}
+		catch (InterruptedException ex) {
+			// El cliente cerró la conexión (ver ChatStreamer): no tiene sentido reintentar.
+			Thread.currentThread().interrupt();
+			throw new AiProviderException("Se canceló el pedido a la IA.", ex);
+		}
+	}
+
+	private ReplyParser.Parsed callOnce(Map<String, Object> body, ProgressListener listener) {
 		StreamResult result;
 		try {
 			result = restClient.post()
@@ -94,6 +136,10 @@ public class NemotronRecipeClient implements RecipeAIClient {
 					if (res.getStatusCode().isError()) {
 						String error = new String(res.getBody().readAllBytes(), StandardCharsets.UTF_8);
 						log.warn("NVIDIA respondió {}: {}", res.getStatusCode(), error);
+						if (res.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+							throw new TooManyRequestsException(
+									retryAfter(res.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)));
+						}
 						throw new AiProviderException(
 								"El servicio de IA respondió con error " + res.getStatusCode().value() + ".");
 					}
@@ -109,6 +155,14 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		}
 		log.debug("Respuesta del modelo: {}", result.content());
 		return parser.parseDetailed(result.content());
+	}
+
+	/** Los segundos del header {@code Retry-After}, o {@code null} si no vino o no es un número. */
+	private static Duration retryAfter(String header) {
+		if (header == null || !header.strip().matches("\\d{1,9}")) {
+			return null;
+		}
+		return Duration.ofSeconds(Long.parseLong(header.strip()));
 	}
 
 	private StreamResult readStream(InputStream body, StreamProgressTracker tracker) throws IOException {
@@ -225,6 +279,17 @@ public class NemotronRecipeClient implements RecipeAIClient {
 
 	private static boolean hasText(String s) {
 		return s != null && !s.isEmpty();
+	}
+
+	/** La API respondió 429. No sale de esta clase: se reintenta o termina en {@link AiBusyException}. */
+	private static final class TooManyRequestsException extends RuntimeException {
+
+		private final transient Duration retryAfter;
+
+		TooManyRequestsException(Duration retryAfter) {
+			this.retryAfter = retryAfter;
+		}
+
 	}
 
 	record StreamResult(String content, String finishReason) {
