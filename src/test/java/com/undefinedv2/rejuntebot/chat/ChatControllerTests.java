@@ -168,6 +168,9 @@ class ChatControllerTests {
 			.andReturn();
 		result.getAsyncResult(5000);
 
+		// Sin esto, el proxy de Next.js comprime el stream y lo entrega todo junto al final.
+		assertThat(result.getResponse().getHeader("Cache-Control")).contains("no-transform");
+		assertThat(result.getResponse().getHeader("X-Accel-Buffering")).isEqualTo("no");
 		String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
 		assertThat(body).containsSubsequence("event:progress", "\"stage\":\"searching\"", "Buscando recetas en la web",
 				"event:result", "\"webRecipes\"", "https://recetas.com/tortilla");
