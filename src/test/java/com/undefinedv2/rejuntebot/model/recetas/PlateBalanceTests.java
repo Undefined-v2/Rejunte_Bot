@@ -39,4 +39,10 @@ class PlateBalanceTests {
 		assertThat(receta.withHealthyAlternative(true).plateBalance()).isEqualTo(balance);
 	}
 
+	@Test
+	void descartaPairingTipCuandoCubreLosCuatroPilares() {
+		PlateBalance completo = new PlateBalance(true, true, true, true, "¡Plato súper completo!");
+		assertThat(completo.pairingTip()).isNull();
+	}
+
 }

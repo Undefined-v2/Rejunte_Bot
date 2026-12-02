@@ -20,7 +20,9 @@ public record PlateBalance(Boolean veggiesAndFiber, Boolean protein, Boolean car
 		String pairingTip) {
 
 	public PlateBalance {
-		pairingTip = pairingTip == null || pairingTip.isBlank() ? null : pairingTip.strip();
+		boolean allCovered = Boolean.TRUE.equals(veggiesAndFiber) && Boolean.TRUE.equals(protein)
+				&& Boolean.TRUE.equals(carbs) && Boolean.TRUE.equals(healthyFats);
+		pairingTip = allCovered || pairingTip == null || pairingTip.isBlank() ? null : pairingTip.strip();
 	}
 
 	@JsonIgnore
