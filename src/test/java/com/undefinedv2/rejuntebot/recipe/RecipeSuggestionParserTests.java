@@ -57,6 +57,17 @@ class RecipeSuggestionParserTests {
 	}
 
 	@Test
+	void sacaLosBasicosDeDespensaDeLosFaltantes() {
+		RecipeSuggestion suggestion = parser.parse("""
+				{"recipes":[{"name":"Zapallo al horno","steps":["Hornear"],
+				"missingIngredients":["Aceite de oliva","sal y pimienta","una pizca de sal","Agua","zanahoria",
+				"salsa de soja","aceitunas","pimiento"]}],"message":"ok"}""");
+
+		assertThat(suggestion.recipes().getFirst().missingIngredients())
+			.containsExactly("zanahoria", "salsa de soja", "aceitunas", "pimiento");
+	}
+
+	@Test
 	void rechazaRespuestasInutilizables() {
 		assertThatThrownBy(() -> parser.parse("")).isInstanceOf(AiProviderException.class);
 		assertThatThrownBy(() -> parser.parse("Te recomiendo una tortilla")).isInstanceOf(AiProviderException.class);

@@ -1,5 +1,10 @@
 package com.undefinedv2.rejuntebot.recipe;
 
+import java.text.Normalizer;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
 import org.springframework.stereotype.Component;
 
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
@@ -41,7 +46,32 @@ public class RecipeSuggestionParser {
 		if (suggestion.recipes().isEmpty() && suggestion.message().isBlank()) {
 			throw new AiProviderException("La IA no devolvió recetas ni un mensaje.");
 		}
-		return suggestion;
+		return withoutPantryBasics(suggestion);
+	}
+
+	/**
+	 * Damos por hecho que el usuario tiene sal, pimienta, aceite y agua, pero el modelo a veces los
+	 * pone igual como faltantes. Se sacan acá, sin depender del prompt.
+	 */
+	static RecipeSuggestion withoutPantryBasics(RecipeSuggestion suggestion) {
+		List<Recipe> recipes = suggestion.recipes()
+			.stream()
+			.map(r -> new Recipe(r.name(), r.description(), r.timeMinutes(), r.difficulty(), r.servings(),
+					r.usedIngredients(),
+					r.missingIngredients().stream().filter(item -> !isPantryBasic(item)).toList(), r.steps()))
+			.toList();
+		return new RecipeSuggestion(suggestion.detectedIngredients(), recipes, suggestion.message());
+	}
+
+	private static final Pattern PANTRY_BASIC = Pattern
+		.compile("^(una? )?((pizca|chorrito|chorro|poco|cucharada|cucharadita)s? de )?"
+				+ "(sal|pimienta|agua|aceite( de (oliva|girasol))?)( (y|o) (sal|pimienta))?( a gusto)?$");
+
+	static boolean isPantryBasic(String item) {
+		String normalized = Normalizer.normalize(item.strip().toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
+			.replaceAll("\\p{M}", "")
+			.replaceAll("\\s+", " ");
+		return PANTRY_BASIC.matcher(normalized).matches();
 	}
 
 	static String extractJsonObject(String content) {

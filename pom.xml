@@ -12,7 +12,7 @@
 	<artifactId>rejunte-bot</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>rejunte-bot</name>
-	<description>Backend de chat web con IA que sugiere recetas</description>
+	<description>Backend de chat web de bienestar con IA que sugiere recetas saludables</description>
 	<properties>
 		<java.version>21</java.version>
 	</properties>

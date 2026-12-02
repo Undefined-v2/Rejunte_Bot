@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/chat")
@@ -20,8 +21,29 @@ public class ChatController {
 
 	private final ChatService chatService;
 
-	public ChatController(ChatService chatService) {
+	private final ChatStreamer chatStreamer;
+
+	ChatController(ChatService chatService, ChatStreamer chatStreamer) {
 		this.chatService = chatService;
+		this.chatStreamer = chatStreamer;
+	}
+
+	/**
+	 * Igual que {@code POST /messages} con archivos, pero responde Server-Sent Events con el
+	 * progreso. Los errores de validación (400, 413, 415) se responden como siempre, antes de abrir
+	 * el stream; los de la IA llegan como evento {@code error}.
+	 */
+	@PostMapping(path = "/messages/stream", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public SseEmitter streamWithFiles(@RequestParam(required = false) String conversationId,
+			@RequestParam(required = false) String text,
+			@RequestPart(name = "files", required = false) List<MultipartFile> files) {
+		return chatStreamer.stream(chatService.prepare(conversationId, text, files));
+	}
+
+	/** Igual que {@code POST /messages} con JSON, pero responde Server-Sent Events con el progreso. */
+	@PostMapping(path = "/messages/stream", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public SseEmitter streamText(@RequestBody TextMessageRequest request) {
+		return chatStreamer.stream(chatService.prepare(request.conversationId(), request.text(), List.of()));
 	}
 
 	/** Mensaje con archivos: {@code multipart/form-data} con {@code text}, {@code files} y {@code conversationId}. */
