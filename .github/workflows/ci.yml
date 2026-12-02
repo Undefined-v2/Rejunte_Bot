@@ -17,6 +17,9 @@ jobs:
   test:
     name: mvn test
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +29,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: backend/pom.xml
 
       - name: Run tests
         run: ./mvnw -B -ntp test

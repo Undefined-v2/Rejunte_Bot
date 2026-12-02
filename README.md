@@ -1,121 +1,131 @@
-# Rejunte_Bot
+# Rejunte
 
-Asistente de WhatsApp: le mandás una foto, un audio o un texto con lo que tenés en la heladera y te devuelve recetas reales buscadas en la web, agrupadas por categoría (saludable, más rica pero menos sana, bajonera, rápida). Hecho con Java 21 y Spring Boot.
+Web para el celular: sacás una foto de la heladera, dictás un audio o escribís lo que tenés, y te muestra recetas reales con link, agrupadas por categoría (saludable, más rica pero menos sana, bajonera, rápida). La demo es un link que cualquiera abre sin registrarse.
 
 ## Arquitectura
 
-Todo pasa por un solo backend en Spring Boot: Meta le avisa cada mensaje, él habla con OpenAI y contesta.
-
 ```
-WhatsApp ─▶ Meta ─▶ Webhook
-                      │
-                      ├─ texto ─────────────────────────────────▶ ┐
-                      ├─ foto  ─▶ descarga ─▶ OpenAI (visión) ──▶ ├─▶ lista de ingredientes (JSON)
-                      └─ audio ─▶ descarga ─▶ gpt-transcribe ───▶ ┘              │
-                                                                                 ▼
-WhatsApp ◀─ Meta ◀─ WhatsAppClient ◀─ recetas por categoría ◀─ OpenAI + web_search
+Navegador (Next.js)                         Spring Boot (Java 21)                  Afuera
+─────────────────────                       ─────────────────────                  ──────
+foto ─▶ achicar con canvas ─┐
+audio ─▶ Web Speech API ────┼─▶ POST /api/ingredients ─▶ ServicioIngredientes ─▶ NVIDIA (visión / texto)
+texto ──────────────────────┘          │
+                                       ▼
+            chips editables ◀─ ListaIngredientes (JSON)
+                   │
+                   └──────────▶ POST /api/recipes ─▶ búsqueda (Tavily / Brave) ─▶ NVIDIA (clasifica)
+                                       │
+            tarjetas por categoría ◀───┘
 ```
 
-La clave del diseño es la **lista de ingredientes en JSON**: las tres entradas convergen ahí, y la búsqueda de recetas solo depende de esa lista. Por eso "entender" (Fase 3) y "recomendar" (Fase 4) se pueden desarrollar y probar por separado.
+- El front **solo** habla con el back. Spring es el único que conoce las claves y llama a NVIDIA y a la búsqueda.
+- El audio no viaja: el navegador lo transcribe y manda texto.
+- La **lista de ingredientes en JSON** es el centro del diseño: es el contrato entre "entender" (Fase 3) y "recomendar" (Fase 4).
+- Las recetas salen de una API de búsqueda y el modelo solo las clasifica, así los links son reales.
+- El back no guarda estado: la conversación vive en el front (y las preferencias en `localStorage`).
 
 | Pieza | Elección | Por qué |
 |---|---|---|
-| Canal | WhatsApp Cloud API (Meta), número de prueba | Oficial, sin riesgo de baneo, gratis para desarrollar |
-| Backend | Java 21 + Spring Boot | `RestClient`, `@Async` y JPA cubren todo |
-| Audio a texto | OpenAI `gpt-transcribe` | Acepta ogg, el formato de las notas de voz |
-| Fotos e ingredientes | OpenAI Responses API con imagen + Structured Outputs | Salida en JSON validado |
-| Búsqueda de recetas | Herramienta `web_search` de la Responses API | Recetas reales con URL, sin scraping propio |
-| Datos | H2 en desarrollo, PostgreSQL en producción | Sesión y preferencias (Fase 5) |
-| Túnel en desarrollo | ngrok o cloudflared | Meta exige HTTPS público |
+| Front | Next.js (App Router) + TypeScript | Deploy gratis en Vercel con HTTPS |
+| Back | Java 21 + Spring Boot | Las claves nunca llegan al navegador |
+| Modelos | NVIDIA build, API compatible con OpenAI | Gratis para prototipar |
+| Fotos | Modelo con visión del catálogo de NVIDIA | Detecta ingredientes en la foto |
+| Audio | Web Speech API del navegador (`es-AR`) | Gratis; anda en Chrome y Safari, no en Firefox |
+| Recetas | Tavily o Brave + modelo que clasifica | Links reales; el modelo no inventa fuentes |
+| Estado | En el front (+ `localStorage`) | Back sin estado, más simple de deployar |
 
-### Webhook de Meta
+## Estructura del repo
 
-- `GET /webhook/whatsapp`: verificación. Meta manda `hub.mode=subscribe`, `hub.verify_token` y `hub.challenge`; si el token coincide con `WHATSAPP_VERIFY_TOKEN`, respondemos el `hub.challenge` tal cual con 200, si no 403.
-- `POST /webhook/whatsapp`: llegan los mensajes en JSON (`entry → changes → value → messages`, con `from`, `id`, `type` y `text.body`, `image.id` o `audio.id`). Respondemos 200 enseguida, validamos `X-Hub-Signature-256` con el app secret y procesamos en segundo plano.
-- Para responder: `POST https://graph.facebook.com/v25.0/<WHATSAPP_PHONE_NUMBER_ID>/messages` con `Authorization: Bearer <WHATSAPP_ACCESS_TOKEN>`.
+```
+backend/    Spring Boot (Maven Wrapper incluido)
+  src/main/java/com/undefinedv2/rejuntebot/
+    controller/   endpoints REST
+    service/      lógica (ej. service/ingrediente/ServicioIngredientes)
+    client/       interfaces hacia APIs de afuera (NVIDIA, búsqueda)
+    model/        records de dominio (ej. model/ingrediente/ListaIngredientes)
+    dto/  config/  exception/
+frontend/   Next.js (se crea en el issue #49, ver frontend/README.md)
+```
 
-### Trampas conocidas
+## Contrato de la API
 
-| Trampa | Síntoma | Qué hacer |
+| Endpoint | Entrada | Salida |
 |---|---|---|
-| Número argentino con 9 | Llega el mensaje pero falla la respuesta con error 131030 | Enviar a `54…` sin el 9 que viene en el `from` |
-| Token temporal vencido | Error 190 / 401 al responder | Generar otro; en la Fase 7, token permanente |
-| Respuesta lenta al webhook | Mensajes duplicados | Responder 200, procesar en segundo plano y deduplicar por `id` |
-| URL de ngrok cambió | Meta deja de entregar mensajes | Actualizar la URL en Meta o usar el dominio fijo gratis de ngrok |
-| Ventana de 24 h | No podés escribir primero ni responder después de un día | Para la demo, siempre escribís vos primero |
-| Recetas inventadas | Links que no abren | Exigir URL en la salida y descartar las que no tengan |
-| Gasto descontrolado | Factura de OpenAI alta | Límite mensual en el panel + límite por usuario |
+| `POST /api/ingredients` | `multipart/form-data`: `text` opcional, `image` opcional | `ListaIngredientes` |
+| `POST /api/recipes` | JSON con los ingredientes confirmados (y filtros) | recetas agrupadas por categoría |
 
-## Requisitos
-
-- JDK 21 o superior
-- No hace falta instalar Maven: el repo trae el Maven Wrapper (`mvnw`).
+Los errores siempre vuelven como `{ "code": "...", "message": "..." }`.
 
 ## Cómo correrlo
 
+Requisitos: JDK 21+ y Node.js LTS. No hace falta instalar Maven.
+
 ```bash
+cd backend
 ./mvnw spring-boot:run        # Linux / macOS / Git Bash
 .\mvnw.cmd spring-boot:run    # Windows PowerShell
+./mvnw test                   # tests
 ```
 
 Chequeo de salud: <http://localhost:8080/actuator/health>
 
-Tests:
-
-```bash
-./mvnw test
-```
+El front se va a correr con `cd frontend && npm run dev` (puerto 3000) una vez creado.
 
 ## Variables de entorno
 
-Las API keys van en variables de entorno, nunca en el código. Copiá `.env.example` a `.env` y completalo (`.env` está en el `.gitignore`).
+Solo el backend tiene claves. Copiá `backend/.env.example` a `backend/.env` y completalo (`.env` está en el `.gitignore`).
 
 | Variable | Para qué |
 |---|---|
-| `WHATSAPP_ACCESS_TOKEN` | Token para llamar a la Graph API de Meta |
-| `WHATSAPP_PHONE_NUMBER_ID` | ID del número que envía (no es el número de teléfono) |
-| `WHATSAPP_VERIFY_TOKEN` | Texto que elegimos nosotros para verificar el webhook |
-| `WHATSAPP_APP_SECRET` | Para validar la firma `X-Hub-Signature-256` |
-| `OPENAI_API_KEY` | API key de OpenAI (con límite de gasto mensual bajo) |
+| `NVIDIA_API_KEY` | Key `nvapi-...` de build.nvidia.com |
+| `NVIDIA_BASE_URL` | `https://integrate.api.nvidia.com/v1` |
+| `NVIDIA_VISION_MODEL` | Modelo con visión para las fotos |
+| `NVIDIA_TEXT_MODEL` | Modelo de texto para ingredientes y clasificar recetas |
+| `SEARCH_PROVIDER` | `tavily` o `brave` |
+| `SEARCH_API_KEY` | Key de la API de búsqueda |
 
 ## Fases
 
-Regla: no se da por terminada una fase sin cumplir su criterio de "terminado" (está en la descripción de cada [milestone](https://github.com/Undefined-v2/Rejunte_Bot/milestones)).
+Regla: no se da por terminada una fase sin cumplir su criterio de "terminado" (está en cada [milestone](https://github.com/Undefined-v2/Rejunte_Bot/milestones)). Tablero: [Rejunte - Tablero](https://github.com/orgs/Undefined-v2/projects/1).
 
-| Fase | Qué | MVP |
+| Fase | Qué |
+|---|---|
+| 0 | Cuentas, claves y modelos |
+| 1 | Esqueleto Next.js + Spring Boot con mocks |
+| 2 | Entradas en el navegador (foto, audio, texto) |
+| 3 | Ingredientes con IA |
+| 4 | Buscar recetas y clasificarlas |
+| 5 | Interfaz de resultados y conversación |
+| 6 | Robustez, límites y créditos |
+| 7 | Deploy y demo |
+
+**Trabajo en paralelo (somos 3):** una vez fijado el contrato de la API (Fase 1), el front avanza con mocks, uno hace ingredientes con IA (Fase 3) y otro recetas (Fase 4) con una lista de ingredientes escrita a mano.
+
+### Riesgos conocidos
+
+| Riesgo | Síntoma | Qué hacer |
 |---|---|---|
-| 0 | Cuenta y app de Meta | ✓ |
-| 1 | Webhook y eco | ✓ |
-| 2 | Recibir fotos y audios | ✓ |
-| 3 | Entender la entrada con IA (lista de ingredientes) | ✓ |
-| 4 | Buscar recetas y clasificarlas | ✓ |
-| 5 | Conversación, memoria y preferencias | |
-| 6 | Robustez, errores y costos | |
-| 7 | Deploy y demo | deploy mínimo |
-
-**Trabajo en paralelo (somos 3):** hay tres líneas que se pueden hacer a la vez con datos falsos. Los issues con la label `paralelo` son los puntos de arranque.
-
-1. **WhatsApp (Fases 1 y 2)**: webhook, eco, descarga de media. Se prueba con payloads de ejemplo.
-2. **Entender (Fase 3)**: texto, foto y audio a lista de ingredientes. Se prueba con fotos y audios guardados en disco.
-3. **Recomendar (Fase 4)**: lista de ingredientes a recetas por categoría. Se prueba con una lista escrita a mano.
-
-Lo primero es acordar el contrato de la lista de ingredientes (#22), porque es lo que conecta la línea 2 con la 3.
+| Se agotan los créditos de NVIDIA | Errores en todas las consultas | Límite por IP, límite diario y cache (Fase 6) |
+| Rate limit de NVIDIA | Error 429 en picos | Reintento con espera; mensaje claro |
+| El modelo devuelve JSON roto | Error al parsear | Validar, reintentar una vez, error amable |
+| Links inventados | "Ver receta" no abre | Aceptar solo URLs que vinieron de la búsqueda |
+| Micrófono o cámara no andan | El botón no hace nada | Servir siempre por HTTPS; ocultar el micrófono en Firefox |
+| Back dormido en hosting gratis | La primera consulta tarda | Mensaje de "despertando" o ping programado |
+| Secretos en git | Keys filtradas | `.env` en `.gitignore`; claves solo en el back |
 
 ## Cómo trabajamos
 
-- `main`: la rama principal. Todo cambio entra por PR desde una rama `feature/...`, con 1 aprobación.
-- Ramas: `feature/<nro-issue>-descripcion-corta` (ej: `feature/3-webhook-whatsapp`), o `fix/...`, `docs/...`.
+- `main` protegida: todo entra por PR desde una rama `feature/<nro-issue>-descripcion`, con 1 aprobación y CI en verde.
 - Commits y títulos de PR con [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/): `feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`.
-- PRs chicos, con `Closes #N` en la descripción, al menos 1 aprobación y CI en verde.
-- Se mergea con **squash merge**.
-
-Flujo típico:
+- PRs chicos, con `Closes #N` en la descripción. Se mergea con **squash merge**.
 
 ```bash
 git switch main && git pull
-git switch -c feature/3-webhook-whatsapp
+git switch -c feature/50-endpoints-mock
 # ...cambios...
-git commit -m "feat: recibir mensajes de WhatsApp en el webhook"
-git push -u origin feature/3-webhook-whatsapp
+git commit -m "feat: endpoints mock de ingredientes y recetas"
+git push -u origin feature/50-endpoints-mock
 gh pr create --base main
 ```
+
+> El código de WhatsApp (`WhatsAppWebhookController` y compañía) queda en `backend/` como referencia del roadmap anterior; se puede borrar si no volvemos a ese canal.
