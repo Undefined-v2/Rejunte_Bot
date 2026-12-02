@@ -1,10 +1,12 @@
 package com.undefinedv2.rejuntebot.service.recetas;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
 
 import com.undefinedv2.rejuntebot.model.chat.ConversationTurn;
+import com.undefinedv2.rejuntebot.model.recetas.Recipe;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
 import com.undefinedv2.rejuntebot.util.recetas.ExplicitRequest;
 import com.undefinedv2.rejuntebot.util.recetas.PantryBasics;
@@ -42,14 +44,47 @@ public class ReplyPolicy {
 	public Reply apply(Reply reply, String text, boolean hasMedia, List<ConversationTurn> history) {
 		String userText = userText(text, history);
 		if (!hasMedia) {
+			boolean explicit = ExplicitRequest.hasMarkers(text);
 			reply = reply.withUncertainIngredients(List.of());
-			reply = grounding.apply(knownText(userText, history), reply);
-			reply = grounding.moveUngroundedUsedToMissing(reply);
-			if (!ExplicitRequest.hasMarkers(text)) {
+			reply = grounding.apply(knownText(userText, history), reply, explicit);
+			if (reply.ingredients().isEmpty()) {
+				reply = moveAllIngredientsToUsed(reply);
+			}
+			else {
+				reply = grounding.moveUngroundedUsedToMissing(reply);
+			}
+			if (!explicit) {
 				reply = reply.withRecipes(reply.recipes().stream().map(r -> r.withHealthyAlternative(false)).toList());
 			}
 		}
+		else if (reply.ingredients().isEmpty()) {
+			reply = moveAllIngredientsToUsed(reply);
+		}
 		return PantryBasics.removeFromMissing(reply, userText);
+	}
+
+	/**
+	 * Si el usuario pidió una receta sin haber mencionado ningún Ingrediente, no tiene sentido
+	 * mostrarle una lista de "faltantes": todos los ingredientes de la receta van en
+	 * {@code usedIngredients} y {@code missingIngredients} queda vacío.
+	 */
+	private static Reply moveAllIngredientsToUsed(Reply reply) {
+		if (reply.recipes().isEmpty()) {
+			return reply;
+		}
+		List<Recipe> recipes = reply.recipes().stream().map(recipe -> {
+			if (recipe.missingIngredients().isEmpty()) {
+				return recipe;
+			}
+			List<String> all = new ArrayList<>(recipe.usedIngredients());
+			for (String item : recipe.missingIngredients()) {
+				if (all.stream().noneMatch(existing -> existing.equalsIgnoreCase(item))) {
+					all.add(item);
+				}
+			}
+			return recipe.withIngredients(all, List.of());
+		}).toList();
+		return reply.withRecipes(recipes);
 	}
 
 	/** Todo lo que escribió el usuario en la Conversación, incluido este mensaje. */

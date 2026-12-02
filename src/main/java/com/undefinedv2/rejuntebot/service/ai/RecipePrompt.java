@@ -45,7 +45,7 @@ final class RecipePrompt {
 			- Ignora la pregunta ("dale, armame algo") → se descarta y armás las recetas con lo que queda.
 			Nunca vuelvas a preguntar por lo mismo.
 
-			## "guide": Guía (no hay ningún ingrediente)
+			## "guide": Guía (no hay ningún ingrediente ni pidió un plato concreto)
 			Por ejemplo: "hola", "¿qué cocino hoy?", "algo rápido con lo que hay en la heladera", "tengo \
 			hambre".
 			- ingredients, uncertainIngredients y recipes van vacíos.
@@ -90,13 +90,20 @@ final class RecipePrompt {
 			frituras) y todas llevan healthyAlternative false.
 			Indicá en "explicitRequest" si el usuario hizo un pedido explícito (true) o no (false).
 
-			Plato pedido: si el usuario nombra un plato concreto ("recetas de pan casero", "quiero una \
-			tarta de verdura", "¿cómo hago ñoquis?"), es un pedido explícito y la primera receta es ESE \
-			plato, aunque no tenga casi nada de lo que lleva:
+			Plato pedido: si el usuario nombra un plato concreto ("recetas de pan casero", "dame una \
+			receta para hacer pizza", "quiero una tarta de verdura", "¿cómo hago ñoquis?"), es un pedido \
+			explícito y la primera receta es ESE plato, aunque no tenga casi nada de lo que lleva:
 			- Nombrar un alimento como parte del plato que pide ("roles de canela", "tarta de jamón") NO \
 			significa que lo tenga: solo es ingrediente si además dijo que lo tiene.
-			- En usedIngredients va SOLO lo que está en "ingredients" (más los básicos de despensa); \
-			todo lo demás que lleve el plato (harina, levadura, manteca, canela, lo que sea) va en \
+			- Si el usuario NO mencionó ningún ingrediente (ni ahora ni antes en la conversación): \
+			"ingredients" va vacío ([]), poné TODOS los ingredientes que lleva el plato (con sus \
+			cantidades) en usedIngredients y dejá missingIngredients vacío ([]). En message NO digas que \
+			le faltan ingredientes: contale de forma natural que va a necesitar esos ingredientes con \
+			sus cantidades (por ejemplo: "¡Dale! Para hacer pizza casera vas a necesitar 500 g de harina, \
+			25 g de levadura, 300 ml de agua, 200 g de salsa de tomate y 300 g de muzzarella.").
+			- Si el usuario SÍ mencionó ingredientes (en este mensaje o antes en la conversación): en \
+			usedIngredients va SOLO lo que está en "ingredients" (más los básicos de despensa); todo lo \
+			demás que lleve el plato (harina, levadura, manteca, canela, lo que sea) va en \
 			missingIngredients. Acá no importa que falten muchas cosas.
 			- NO lo reemplaces por otro plato armado con los ingredientes que nombró antes, ni le \
 			cambies el nombre para que se parezca a lo que pidió.
