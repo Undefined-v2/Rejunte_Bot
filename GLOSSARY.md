@@ -36,6 +36,10 @@ _Avoid_: opción saludable, versión light
 Etiqueta que describe una **Receta**: Saludable, Más rica pero menos sana, Bajonera o Rápida. Solo la describe: no cambia qué **Recetas** se proponen ni reemplaza a la **Alternativa saludable**.
 _Avoid_: tipo de receta, etiqueta
 
+**Balance del plato**:
+Resumen visual y descriptivo de los cuatro pilares que cubre una **Receta** (verduras y fibra, proteína, carbohidratos y grasas saludables), acompañado de una sugerencia simple para redondear el plato si falta alguno. Es informativo y sin juicios: nunca prohíbe ni penaliza alimentos.
+_Avoid_: puntaje nutricional, semáforo de calorías, score saludable
+
 **Receta favorita**:
 Copia de una **Receta** que el usuario marcó para tenerla a mano. Es independiente de la **Conversación** donde apareció: sigue existiendo aunque esa Conversación se borre.
 _Avoid_: receta guardada

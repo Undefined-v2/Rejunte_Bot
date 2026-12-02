@@ -64,6 +64,7 @@ interface Recipe {
   category: "HEALTHY" | "TASTY" | "MUNCHIES" | "QUICK"; // Categoría (ver abajo); siempre viene
   categoryLabel: string;           // texto de la Categoría para mostrar, en español
   nutrition: NutritionInfo | null; // información nutricional aproximada por porción y detalle sobre TACC
+  plateBalance: PlateBalance | null; // pilares nutricionales que cubre el plato y sugerencia breve de acompañamiento
 }
 
 interface NutritionInfo {
@@ -72,6 +73,14 @@ interface NutritionInfo {
   proteinGrams: number | null;     // gramos aproximados de proteína por porción
   glutenFree: boolean | null;      // true si es sin TACC, false si contiene TACC
   taccNote: string | null;         // comentario corto en español sobre si es con o sin TACC
+}
+
+interface PlateBalance {
+  veggiesAndFiber: boolean | null; // true si aporta verduras, frutas o fibra relevante
+  protein: boolean | null;         // true si aporta una fuente de proteína
+  carbs: boolean | null;           // true si aporta carbohidratos de energía
+  healthyFats: boolean | null;     // true si incluye grasas saludables
+  pairingTip: string | null;       // sugerencia breve para completar el plato si falta algún pilar; null si cubre los cuatro o no aplica
 }
 ```
 
@@ -115,6 +124,10 @@ Siempre viene. Si el modelo no elige una válida, el backend pone `QUICK` si `ti
 
 Cada Receta trae valores aproximados **por porción** (`calories`, `carbsGrams`, `proteinGrams`) y si es con o sin TACC (`glutenFree` y `taccNote`). Si el modelo no mandó ningún dato nutricional, `nutrition` viene `null`. Si mandó `glutenFree` pero omitió `taccNote`, el backend completa `"Sin TACC"` o `"Con TACC"`.
 
+### Balance del plato (`plateBalance`)
+
+Resumen informativo y sin juicios sobre los cuatro pilares que cubre cada Receta: `veggiesAndFiber` (verduras, frutas o fibra), `protein` (proteína), `carbs` (carbohidratos de energía) y `healthyFats` (grasas saludables). Si falta al menos un pilar, `pairingTip` trae una sugerencia breve de acompañamiento simple en español rioplatense; si el plato cubre los cuatro pilares, viene `null`. Si el modelo no informó ningún dato de balance, `plateBalance` viene `null`.
+
 ### Ejemplo
 
 ```json
@@ -143,6 +156,13 @@ Cada Receta trae valores aproximados **por porción** (`calories`, `carbsGrams`,
         "proteinGrams": 36,
         "glutenFree": false,
         "taccNote": "Con TACC (lleva pan rallado)"
+      },
+      "plateBalance": {
+        "veggiesAndFiber": false,
+        "protein": true,
+        "carbs": true,
+        "healthyFats": false,
+        "pairingTip": "Sumale una ensalada rápida de tomate y lechuga con un chorrito de aceite de oliva."
       }
     },
     {
@@ -163,6 +183,13 @@ Cada Receta trae valores aproximados **por porción** (`calories`, `carbsGrams`,
         "proteinGrams": 36,
         "glutenFree": false,
         "taccNote": "Con TACC (lleva pan rallado)"
+      },
+      "plateBalance": {
+        "veggiesAndFiber": false,
+        "protein": true,
+        "carbs": true,
+        "healthyFats": true,
+        "pairingTip": "Acompañalo con zanahoria rallada o una ensalada fresca para sumar fibra."
       }
     }
   ],
