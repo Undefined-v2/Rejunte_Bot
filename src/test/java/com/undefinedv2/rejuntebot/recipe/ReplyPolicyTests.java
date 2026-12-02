@@ -1,0 +1,100 @@
+package com.undefinedv2.rejuntebot.recipe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class ReplyPolicyTests {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final ReplyPolicy policy = new ReplyPolicy(new IngredientGrounding(), JSON);
+
+	private static Recipe recipe(List<String> missing) {
+		return new Recipe("Zapallo al horno", null, 30, "fácil", 2, List.of(), missing, List.of("Hornear"), false);
+	}
+
+	private static ConversationTurn assistant(Reply reply) {
+		return new ConversationTurn(ConversationTurn.Role.ASSISTANT, JSON.writeValueAsString(reply));
+	}
+
+	private static ConversationTurn user(String text) {
+		return new ConversationTurn(ConversationTurn.Role.USER, text);
+	}
+
+	@Test
+	void losBasicosDeDespensaNoSonFaltantes() {
+		Reply reply = new Reply(List.of("zapallo"), List.of(), List.of(recipe(List.of("Aceite de oliva",
+				"sal y pimienta", "una pizca de sal", "Agua", "zanahoria", "salsa de soja", "pimiento"))), "ok");
+
+		Reply result = policy.apply(reply, "tengo zapallo", false, List.of());
+
+		assertThat(result.recipes().getFirst().missingIngredients())
+			.containsExactly("zanahoria", "salsa de soja", "pimiento");
+	}
+
+	@Test
+	void unBasicoDelQueHabloElUsuarioPuedeFaltar() {
+		Reply reply = new Reply(List.of("zapallo"), List.of(),
+				List.of(recipe(List.of("aceite de oliva", "sal"))), "ok");
+
+		Reply result = policy.apply(reply, "algo con zapallo", false, List.of(user("tengo zapallo pero no tengo aceite")));
+
+		assertThat(result.recipes().getFirst().missingIngredients()).containsExactly("aceite de oliva");
+	}
+
+	@Test
+	void unMensajeDeTextoNuncaTraeDudosos() {
+		Reply reply = new Reply(List.of("tomate"), List.of("queso"), List.of(), "¿Eso es queso?");
+
+		Reply result = policy.apply(reply, "tengo tomate", false, List.of());
+
+		assertThat(result.uncertainIngredients()).isEmpty();
+		assertThat(result.kind()).isNotEqualTo(ReplyKind.QUESTION);
+	}
+
+	@Test
+	void conArchivosLosDudososSeRespetan() {
+		Reply reply = new Reply(List.of("tomate"), List.of("queso"), List.of(), "¿Eso es queso?");
+
+		Reply result = policy.apply(reply, "", true, List.of());
+
+		assertThat(result.kind()).isEqualTo(ReplyKind.QUESTION);
+		assertThat(result.uncertainIngredients()).containsExactly("queso");
+	}
+
+	@Test
+	void unDudosoConfirmadoConUnSiCuentaComoMencionado() {
+		// Antes: foto con tomate seguro y queso dudoso. Ahora el usuario responde "sí".
+		List<ConversationTurn> history = List.of(user("[Adjuntó 1 imagen]"),
+				assistant(new Reply(List.of("tomate"), List.of("queso"), List.of(), "¿Eso es queso?")));
+		Reply reply = new Reply(List.of("tomate", "queso"), List.of(), List.of(recipe(List.of())), "¡Listo!");
+
+		Reply result = policy.apply(reply, "sí", false, history);
+
+		assertThat(result.kind()).isEqualTo(ReplyKind.RECIPES);
+		assertThat(result.ingredients()).containsExactly("tomate", "queso");
+	}
+
+	@Test
+	void sinSenalDePedidoNoHayAlternativaSaludable() {
+		Recipe first = recipe(List.of());
+		Recipe alternative = recipe(List.of()).withHealthyAlternative(true);
+		Reply reply = new Reply(List.of("zapallo"), List.of(), List.of(first, alternative), "ok");
+
+		assertThat(policy.apply(reply, "tengo zapallo", false, List.of()).recipes())
+			.extracting(Recipe::healthyAlternative)
+			.containsExactly(false, false);
+		assertThat(policy.apply(reply, "tengo zapallo, quiero zapallo frito", false, List.of()).recipes())
+			.extracting(Recipe::healthyAlternative)
+			.containsExactly(false, true);
+		// Con archivos el pedido puede venir en un audio: se le cree al modelo.
+		assertThat(policy.apply(reply, "", true, List.of()).recipes()).extracting(Recipe::healthyAlternative)
+			.containsExactly(false, true);
+	}
+
+}

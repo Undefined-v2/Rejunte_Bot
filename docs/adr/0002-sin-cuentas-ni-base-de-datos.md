@@ -1,0 +1,3 @@
+# Sin cuentas ni base de datos
+
+No hay usuarios ni base de datos. Las **Conversaciones** y las **Recetas favoritas** viven en el navegador del usuario, y el backend solo guarda en memoria el contexto reciente de cada Conversación (los últimos mensajes, para que la IA entienda "algo sin horno"), que se pierde al reiniciarse. Lo elegimos para salir rápido con una demo sin login, sin datos personales guardados de nuestro lado y sin infraestructura extra. El costo: si el usuario cambia de dispositivo o borra los datos del navegador, pierde todo; y si el backend se reinicia, una Conversación sigue en pantalla pero la IA ya no recuerda lo anterior.

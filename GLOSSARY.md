@@ -1,0 +1,55 @@
+# Rejunte
+
+Asistente de cocina orientado al bienestar: la persona cuenta qué tiene en casa y recibe recetas que aprovechan eso con el mejor valor nutricional posible.
+
+## Language
+
+### Ingredientes
+
+**Ingrediente**:
+Alimento o producto que el usuario tiene y nos contó, ya sea escribiéndolo, mostrándolo en una foto o video, o diciéndolo en un audio. Deja de serlo si el usuario dice que ya no lo tiene.
+_Avoid_: ingrediente detectado, ingrediente disponible
+
+**Ingrediente dudoso**:
+Algo que parece un **Ingrediente** en una foto, video o audio, pero no se distingue con seguridad. Pasa a ser **Ingrediente** cuando el usuario lo confirma; mientras haya alguno sin confirmar, no se proponen **Recetas**. Lo que el usuario escribe nunca es dudoso.
+_Avoid_: ingrediente incierto, ingrediente probable
+
+**Básico de despensa**:
+Cada uno de los cuatro elementos que se dan por hechos en cualquier cocina: sal, pimienta, aceite y agua. Cuentan como **Ingredientes** aunque el usuario no los nombre, salvo que diga explícitamente que no tiene alguno.
+_Avoid_: básicos, condimentos básicos
+
+**Faltante**:
+Lo que una **Receta** necesita y el usuario no tiene. No es un **Ingrediente**, porque el usuario no lo tiene.
+_Avoid_: ingrediente faltante, lo que falta
+
+### Recetas
+
+**Receta**:
+Preparación que Rejunte propone a partir de los **Ingredientes** del usuario. Por defecto es, entre las posibles, la de mejor valor nutricional; si el usuario pide explícitamente algo menos saludable, se le da lo que pidió, seguido de una **Alternativa saludable**.
+_Avoid_: receta saludable, sugerencia
+
+**Alternativa saludable**:
+**Receta** de mejor valor nutricional que se ofrece después de la que el usuario pidió explícitamente, con sus mismos **Ingredientes** y como mucho uno o dos **Faltantes**.
+_Avoid_: opción saludable, versión light
+
+**Receta favorita**:
+Copia de una **Receta** que el usuario marcó para tenerla a mano. Es independiente de la **Conversación** donde apareció: sigue existiendo aunque esa Conversación se borre.
+_Avoid_: receta guardada
+
+### Conversación
+
+**Conversación**:
+Hilo de mensajes entre el usuario y Rejunte, con todo lo que se habló en él: **Ingredientes**, preferencias y **Recetas** ya propuestas.
+_Avoid_: chat, sesión
+
+### Respuestas
+
+Cada respuesta de Rejunte en una **Conversación** es de uno de tres tipos: con **Recetas**, una **Consulta** o una **Guía**.
+
+**Consulta**:
+Respuesta sin **Recetas** que le pide al usuario confirmar sus **Ingredientes dudosos**. Lo que el usuario niega o deja sin responder se descarta, y Rejunte sigue con los **Ingredientes** que quedan.
+_Avoid_: confirmación, pregunta
+
+**Guía**:
+Respuesta sin **Recetas** que le explica al usuario cómo pasarnos sus **Ingredientes**. Se da cuando no hay ninguno, ni siquiera un **Ingrediente dudoso**.
+_Avoid_: respuesta vacía, ayuda, fallback

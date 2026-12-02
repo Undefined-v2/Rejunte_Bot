@@ -1,0 +1,80 @@
+package com.undefinedv2.rejuntebot.recipe;
+
+import java.util.List;
+
+import org.springframework.stereotype.Component;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Reglas del dominio que se aplican a la respuesta del modelo con el contexto de la Conversación,
+ * porque el modelo no siempre las respeta:
+ * <ul>
+ * <li>Lo que el usuario escribe nunca es dudoso: en un mensaje solo de texto no hay Ingredientes
+ * dudosos (si el modelo vuelve a preguntar, lo no confirmado se descarta).</li>
+ * <li>En un mensaje solo de texto, los Ingredientes tienen que haberlos nombrado el usuario
+ * ({@link IngredientGrounding}).</li>
+ * <li>En un mensaje solo de texto, una Alternativa saludable solo existe si el usuario hizo un pedido
+ * explícito ({@link ExplicitRequest}).</li>
+ * <li>Los Básicos de despensa no son Faltantes, salvo que el usuario haya hablado de ellos
+ * ({@link PantryBasics}).</li>
+ * </ul>
+ */
+@Component
+public class ReplyPolicy {
+
+	private final IngredientGrounding grounding;
+
+	private final JsonMapper jsonMapper;
+
+	public ReplyPolicy(IngredientGrounding grounding, JsonMapper jsonMapper) {
+		this.grounding = grounding;
+		this.jsonMapper = jsonMapper;
+	}
+
+	public Reply apply(Reply reply, String text, boolean hasMedia, List<ConversationTurn> history) {
+		String userText = userText(text, history);
+		if (!hasMedia) {
+			reply = reply.withUncertainIngredients(List.of());
+			reply = grounding.apply(knownText(userText, history), reply);
+			if (!ExplicitRequest.hasMarkers(text)) {
+				reply = reply.withRecipes(reply.recipes().stream().map(r -> r.withHealthyAlternative(false)).toList());
+			}
+		}
+		return PantryBasics.removeFromMissing(reply, userText);
+	}
+
+	/** Todo lo que escribió el usuario en la Conversación, incluido este mensaje. */
+	private static String userText(String text, List<ConversationTurn> history) {
+		StringBuilder said = new StringBuilder(text);
+		history.stream()
+			.filter(turn -> turn.role() == ConversationTurn.Role.USER)
+			.forEach(turn -> said.append('\n').append(turn.content()));
+		return said.toString();
+	}
+
+	/**
+	 * Lo que escribió el usuario más los Ingredientes y dudosos de respuestas anteriores (que pueden
+	 * venir de fotos o audios; un dudoso puede confirmarse con un "sí"). No incluye las Recetas ni los
+	 * mensajes de Rejunte, para que un Faltante sugerido no cuente como si el usuario lo tuviera.
+	 */
+	private String knownText(String userText, List<ConversationTurn> history) {
+		StringBuilder known = new StringBuilder(userText);
+		for (ConversationTurn turn : history) {
+			if (turn.role() != ConversationTurn.Role.ASSISTANT) {
+				continue;
+			}
+			try {
+				Reply previous = jsonMapper.readValue(turn.content(), Reply.class);
+				previous.ingredients().forEach(i -> known.append('\n').append(i));
+				previous.uncertainIngredients().forEach(i -> known.append('\n').append(i));
+			}
+			catch (JacksonException ignored) {
+				// Turno con otro formato: no aporta ingredientes.
+			}
+		}
+		return known.toString();
+	}
+
+}

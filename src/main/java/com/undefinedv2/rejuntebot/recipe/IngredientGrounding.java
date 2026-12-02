@@ -38,10 +38,6 @@ public class IngredientGrounding {
 			"chico", "chica", "lata", "polvo", "seco", "seca", "secos", "secas", "molido", "molida");
 
 	/**
-	 * @param knownText lo que escribió el usuario en este mensaje y en los anteriores, más los
-	 * ingredientes que ya se habían detectado en la conversación (por ejemplo, de una foto)
-	 */
-	/**
 	 * Palabras frecuentes del texto del usuario que no son alimentos y que por la comparación por
 	 * raíz podrían confundirse con uno ("que" con "queso", "pero" con "pera").
 	 */
@@ -51,27 +47,31 @@ public class IngredientGrounding {
 			"sus", "algo", "hoy", "ayer", "porque", "cual", "cuales", "cuando", "donde", "puedo", "podes", "hacer",
 			"armame", "dame", "pasame", "gracias", "bien", "solo", "tambien", "otra", "otro", "poco", "mucho");
 
-	public RecipeSuggestion apply(String knownText, RecipeSuggestion suggestion) {
+	/**
+	 * @param knownText lo que escribió el usuario en este mensaje y en los anteriores, más los
+	 * Ingredientes (y dudosos) que ya aparecían en respuestas anteriores (por ejemplo, de una foto)
+	 */
+	public Reply apply(String knownText, Reply suggestion) {
 		List<String> sourceWords = words(knownText).stream()
 			.filter(w -> w.length() >= 3 && !COMMON_WORDS.contains(w))
 			.toList();
 
-		List<String> grounded = suggestion.detectedIngredients()
+		List<String> grounded = suggestion.ingredients()
 			.stream()
 			.filter(ingredient -> isGrounded(ingredient, sourceWords))
 			.toList();
 
 		if (grounded.isEmpty()) {
-			return new RecipeSuggestion(List.of(), List.of(), guidanceMessage(suggestion));
+			return Reply.guide(guidanceMessage(suggestion));
 		}
-		return new RecipeSuggestion(grounded, suggestion.recipes(), suggestion.message());
+		return suggestion.withIngredients(grounded);
 	}
 
 	/**
 	 * Si el modelo ya devolvió una guía (sin recetas), se respeta su mensaje; si había armado
 	 * recetas con ingredientes inventados, su mensaje habla de esas recetas y se usa el fijo.
 	 */
-	private static String guidanceMessage(RecipeSuggestion suggestion) {
+	private static String guidanceMessage(Reply suggestion) {
 		return suggestion.recipes().isEmpty() && !suggestion.message().isBlank() ? suggestion.message()
 				: GUIDANCE_MESSAGE;
 	}

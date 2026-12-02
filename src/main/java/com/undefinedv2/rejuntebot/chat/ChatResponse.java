@@ -4,14 +4,25 @@ import java.util.List;
 import java.util.UUID;
 
 import com.undefinedv2.rejuntebot.recipe.Recipe;
-import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
+import com.undefinedv2.rejuntebot.recipe.Reply;
+import com.undefinedv2.rejuntebot.recipe.ReplyKind;
 
-public record ChatResponse(UUID conversationId, String message, List<String> detectedIngredients,
-		List<Recipe> recipes) {
+/**
+ * Respuesta de la API. Ver {@code docs/api.md}.
+ *
+ * @param kind {@code recipes}, {@code question} (Consulta) o {@code guide} (Guía)
+ * @param ingredients los Ingredientes que el usuario tiene según la Conversación
+ * @param uncertainIngredients los Ingredientes dudosos a confirmar; solo en una Consulta
+ */
+public record ChatResponse(UUID conversationId, ReplyKind kind, String message, List<String> ingredients,
+		List<String> uncertainIngredients, List<Recipe> recipes) {
 
-	static ChatResponse of(UUID conversationId, RecipeSuggestion suggestion) {
-		return new ChatResponse(conversationId, suggestion.message(), suggestion.detectedIngredients(),
-				suggestion.recipes());
+	static ChatResponse of(UUID conversationId, Reply reply) {
+		// Una Guía no muestra Ingredientes, aunque la Conversación ya tenga algunos (por ejemplo, si el
+		// mensaje no tenía que ver con cocinar). Se conservan en el historial, no en la respuesta.
+		List<String> ingredients = reply.kind() == ReplyKind.GUIDE ? List.of() : reply.ingredients();
+		return new ChatResponse(conversationId, reply.kind(), reply.message(), ingredients,
+				reply.uncertainIngredients(), reply.recipes());
 	}
 
 }

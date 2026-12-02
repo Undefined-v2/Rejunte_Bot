@@ -1,0 +1,151 @@
+package com.undefinedv2.rejuntebot.recipe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+
+import com.undefinedv2.rejuntebot.ai.AiProviderException;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class ReplyParserTests {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final ReplyParser parser = new ReplyParser(JSON);
+
+	static final String VALID = """
+			{
+			  "kind": "recipes",
+			  "ingredients": ["huevos", "papas"],
+			  "uncertainIngredients": [],
+			  "recipes": [{
+			    "name": "Tortilla de papas",
+			    "description": "Clásica",
+			    "timeMinutes": 40,
+			    "difficulty": "media",
+			    "servings": 4,
+			    "usedIngredients": ["4 huevos", "3 papas"],
+			    "missingIngredients": ["cebolla"],
+			    "steps": ["Pelar las papas", "Cocinar", "Mezclar con huevo y cocinar"],
+			    "healthyAlternative": false,
+			    "extra": "campo que no conocemos"
+			  }],
+			  "message": "¡Mirá lo que podés hacer!"
+			}""";
+
+	@Test
+	void parseaUnaRespuestaConRecetas() {
+		Reply reply = parser.parse(VALID);
+
+		assertThat(reply.kind()).isEqualTo(ReplyKind.RECIPES);
+		assertThat(reply.ingredients()).containsExactly("huevos", "papas");
+		assertThat(reply.recipes()).singleElement().satisfies(r -> {
+			assertThat(r.name()).isEqualTo("Tortilla de papas");
+			assertThat(r.timeMinutes()).isEqualTo(40);
+			assertThat(r.missingIngredients()).containsExactly("cebolla");
+			assertThat(r.steps()).hasSize(3);
+			assertThat(r.healthyAlternative()).isFalse();
+		});
+	}
+
+	@Test
+	void toleraCercoDeMarkdownYRazonamiento() {
+		String content = "<think>Veo huevos {y} papas</think>\nAcá va:\n```json\n" + VALID + "\n```";
+		assertThat(parser.parse(content).recipes()).hasSize(1);
+	}
+
+	@Test
+	void elTipoSaleDelContenidoYNoDeLoQueDiceElModelo() {
+		Reply guide = parser.parse("""
+				{"kind":"recipes","ingredients":[],"recipes":[],"message":"Contame qué tenés."}""");
+		assertThat(guide.kind()).isEqualTo(ReplyKind.GUIDE);
+
+		Reply question = parser.parse("""
+				{"kind":"guide","ingredients":["tomate"],"uncertainIngredients":["queso"],"recipes":[],
+				"message":"¿Eso es queso?"}""");
+		assertThat(question.kind()).isEqualTo(ReplyKind.QUESTION);
+		assertThat(question.ingredients()).containsExactly("tomate");
+		assertThat(question.uncertainIngredients()).containsExactly("queso");
+		assertThat(question.message()).isEqualTo("¿Eso es queso?");
+	}
+
+	@Test
+	void conDudososNoHayRecetasYSePregunta() {
+		Reply reply = parser.parse("""
+				{"ingredients":["tomate"],"uncertainIngredients":["queso","manteca"],
+				"recipes":[{"name":"Tostadas","steps":["Tostar"]}],"message":"¡Te armé unas tostadas!"}""");
+
+		assertThat(reply.kind()).isEqualTo(ReplyKind.QUESTION);
+		assertThat(reply.recipes()).isEmpty();
+		// El mensaje del modelo hablaba de recetas que ya no van: se reemplaza por la pregunta.
+		assertThat(reply.message()).contains("queso y manteca").doesNotContain("tostadas");
+	}
+
+	@Test
+	void laAlternativaSaludableVaDespuesDeLaRecetaPedida() {
+		Reply reply = parser.parse("""
+				{"ingredients":["papas","carne"],"recipes":[
+				{"name":"Milanesas fritas","steps":["Freír"],"healthyAlternative":false},
+				{"name":"Milanesas al horno","steps":["Hornear"],"healthyAlternative":true}],"message":"ok"}""");
+		assertThat(reply.recipes()).extracting(Recipe::healthyAlternative).containsExactly(false, true);
+
+		Reply alone = parser.parse("""
+				{"ingredients":["papas"],"recipes":[{"name":"Papas al horno","steps":["Hornear"],
+				"healthyAlternative":true}],"message":"ok"}""");
+		assertThat(alone.recipes().getFirst().healthyAlternative()).isFalse();
+
+		Reply missing = parser.parse("""
+				{"ingredients":["papas"],"recipes":[{"name":"Papas al horno","steps":["Hornear"],
+				"healthyAlternative":null}],"message":"ok"}""");
+		assertThat(missing.recipes().getFirst().healthyAlternative()).isFalse();
+	}
+
+	@Test
+	void sinPedidoExplicitoNoHayAlternativaSaludable() {
+		ReplyParser.Parsed parsed = parser.parseDetailed("""
+				{"explicitRequest":false,"ingredients":["papas","salchichas"],"recipes":[
+				{"name":"Salchichas con papas al horno","steps":["Hornear"],"healthyAlternative":false},
+				{"name":"Con zanahoria","steps":["Hornear"],"healthyAlternative":true}],"message":"ok"}""");
+
+		assertThat(parsed.reply().recipes()).extracting(Recipe::healthyAlternative).containsExactly(false, false);
+		assertThat(parsed.alternativeMissing()).isFalse();
+	}
+
+	@Test
+	void avisaSiElPedidoExplicitoNoTraeAlternativa() {
+		ReplyParser.Parsed parsed = parser.parseDetailed("""
+				{"explicitRequest":true,"ingredients":["carne"],"recipes":[
+				{"name":"Milanesas fritas","steps":["Freír"]}],"message":"ok"}""");
+		assertThat(parsed.alternativeMissing()).isTrue();
+
+		ReplyParser.Parsed complete = parser.parseDetailed("""
+				{"explicitRequest":true,"ingredients":["carne"],"recipes":[
+				{"name":"Milanesas fritas","steps":["Freír"]},
+				{"name":"Milanesas al horno","steps":["Hornear"],"healthyAlternative":true}],"message":"ok"}""");
+		assertThat(complete.alternativeMissing()).isFalse();
+	}
+
+	@Test
+	void laRespuestaSeSerializaConElContrato() {
+		String json = JSON.writeValueAsString(parser.parse(VALID));
+
+		assertThat(json).contains("\"kind\":\"recipes\"", "\"ingredients\":[\"huevos\",\"papas\"]",
+				"\"uncertainIngredients\":[]", "\"healthyAlternative\":false");
+		// Y se puede volver a leer (el historial se guarda así).
+		assertThat(JSON.readValue(json, Reply.class)).isEqualTo(parser.parse(VALID));
+	}
+
+	@Test
+	void rechazaRespuestasInutilizables() {
+		assertThatThrownBy(() -> parser.parse("")).isInstanceOf(AiProviderException.class);
+		assertThatThrownBy(() -> parser.parse("Te recomiendo una tortilla")).isInstanceOf(AiProviderException.class);
+		assertThatThrownBy(() -> parser.parse("{\"recipes\": [")).isInstanceOf(AiProviderException.class);
+		assertThatThrownBy(() -> parser.parse("{\"recipes\":[{\"name\":\"Algo\",\"steps\":[]}]}"))
+			.isInstanceOf(AiProviderException.class);
+		assertThatThrownBy(() -> parser.parse("{\"recipes\":[],\"message\":\"\"}"))
+			.isInstanceOf(AiProviderException.class);
+	}
+
+}

@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
-import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
+import com.undefinedv2.rejuntebot.recipe.Reply;
 
 @SpringBootTest(properties = "chat.heartbeat-interval=50ms")
 @AutoConfigureMockMvc
@@ -39,7 +39,7 @@ class ChatStreamHeartbeatTests {
 			ProgressListener listener = invocation.getArgument(1);
 			listener.onProgress(new ChatProgress(ChatProgress.ANALYZING, "Mirando tu video…"));
 			Thread.sleep(300);
-			return new RecipeSuggestion(List.of(), List.of(), "No veo ingredientes.");
+			return Reply.guide("No veo ingredientes.");
 		});
 
 		MvcResult result = mockMvc
