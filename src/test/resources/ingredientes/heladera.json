@@ -1,0 +1,7 @@
+{
+  "ingredientes": [
+    { "nombre": "papa", "cantidadAproximada": "4 unidades", "confianza": "SEGURO" },
+    { "nombre": "huevo", "cantidadAproximada": "6 unidades", "confianza": "SEGURO" },
+    { "nombre": "cebolla", "cantidadAproximada": "1 unidad", "confianza": "DUDOSO" }
+  ]
+}

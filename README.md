@@ -4,6 +4,8 @@ Backend de un chat web de bienestar con IA: mandale los ingredientes que tenés 
 
 ## Arquitectura
 
+Todo pasa por un solo backend en Spring Boot: Meta le avisa cada mensaje, él habla con OpenAI y contesta.
+
 ```
 Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaInspector (valida los archivos)
                                                     ├─▶ ConversationStore (historial en memoria)
