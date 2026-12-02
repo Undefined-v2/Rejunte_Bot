@@ -14,11 +14,13 @@ import com.undefinedv2.rejuntebot.media.MediaAttachment;
 import com.undefinedv2.rejuntebot.media.MediaInspector;
 import com.undefinedv2.rejuntebot.media.MediaKind;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
+import com.undefinedv2.rejuntebot.recipe.IngredientGrounding;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
 import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
 import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -35,13 +37,16 @@ public class ChatService {
 
 	private final JsonMapper jsonMapper;
 
+	private final IngredientGrounding grounding;
+
 	public ChatService(RecipeAIClient aiClient, MediaInspector mediaInspector, ConversationStore conversationStore,
-			ChatProperties properties, JsonMapper jsonMapper) {
+			ChatProperties properties, JsonMapper jsonMapper, IngredientGrounding grounding) {
 		this.aiClient = aiClient;
 		this.mediaInspector = mediaInspector;
 		this.conversationStore = conversationStore;
 		this.properties = properties;
 		this.jsonMapper = jsonMapper;
+		this.grounding = grounding;
 	}
 
 	public ChatResponse send(String conversationId, String text, List<MultipartFile> files) {
@@ -81,11 +86,39 @@ public class ChatService {
 		List<ConversationTurn> history = conversationStore.history(message.conversationId());
 		RecipeSuggestion suggestion = aiClient.suggest(new RecipeRequest(message.text(), message.media(), history),
 				listener);
+		if (message.media().isEmpty()) {
+			suggestion = grounding.apply(knownText(message.text(), history), suggestion);
+		}
 
 		conversationStore.append(message.conversationId(),
 				new ConversationTurn(ConversationTurn.Role.USER, describeUserTurn(message.text(), message.media())),
 				new ConversationTurn(ConversationTurn.Role.ASSISTANT, jsonMapper.writeValueAsString(suggestion)));
 		return ChatResponse.of(message.conversationId(), suggestion);
+	}
+
+	/**
+	 * Texto contra el que se controlan los ingredientes: lo que escribió el usuario en toda la
+	 * conversación y los ingredientes ya detectados en respuestas anteriores (que pueden venir de
+	 * fotos o audios). No incluye las recetas ni los mensajes de la IA, para que un ingrediente que
+	 * la IA sugirió no cuente como si el usuario lo tuviera.
+	 */
+	private String knownText(String text, List<ConversationTurn> history) {
+		StringBuilder known = new StringBuilder(text);
+		for (ConversationTurn turn : history) {
+			if (turn.role() == ConversationTurn.Role.USER) {
+				known.append('\n').append(turn.content());
+			}
+			else {
+				try {
+					RecipeSuggestion previous = jsonMapper.readValue(turn.content(), RecipeSuggestion.class);
+					previous.detectedIngredients().forEach(i -> known.append('\n').append(i));
+				}
+				catch (JacksonException ignored) {
+					// Turno viejo con otro formato: no aporta ingredientes.
+				}
+			}
+		}
+		return known.toString();
 	}
 
 	public record PreparedMessage(UUID conversationId, String text, List<MediaAttachment> media) {

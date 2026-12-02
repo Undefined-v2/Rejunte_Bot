@@ -288,6 +288,12 @@ Burbuja a la izquierda, en este orden:
 1. `message`.
 2. `IngredientChips` con `detectedIngredients`, bajo el título "Detecté:". No se muestra si viene vacío.
 3. Una `RecipeCard` por receta. Si `recipes` viene vacío, solo se muestra el mensaje.
+4. **Respuesta de guía**: cuando `recipes` y `detectedIngredients` vienen vacíos, el backend no encontró ingredientes (por ejemplo, ante "algo rápido con lo que hay en la heladera" o "hola") y `message` le pide al usuario que los mande. Debajo del mensaje se muestran tres acciones rápidas para que sea fácil seguir:
+   - "Sacar foto": abre la cámara, como el botón del composer.
+   - "Grabar audio": empieza a grabar.
+   - "Escribir ingredientes": pone el foco en el textarea con el placeholder "Ej.: huevos, tomate y espinaca".
+
+   Las acciones solo aparecen en el último mensaje y se ocultan cuando el usuario manda otro.
 
 ### `RecipeCard`
 - Encabezado: `name`, más badges de `timeMinutes` ("40 min"), `difficulty` y `servings` ("4 porciones"). Cada badge se omite si su valor es `null`.
@@ -319,7 +325,7 @@ Burbuja a la izquierda, en este orden:
 - `chatApi`: arma bien el `FormData` (un `files` por archivo, `conversationId` solo si existe); llama a `onProgress` por cada `progress` y resuelve con el `result`; rechaza con `ApiError` ante un 4xx con `ProblemDetail`, ante un evento `error` y ante un stream que termina sin `result`.
 - `useChat`: guarda el `conversationId` de la respuesta y lo manda en el siguiente mensaje; muestra el último progreso y lo limpia al terminar; ante un error, devuelve texto y adjuntos al composer.
 - `RecipeCard`: oculta los badges nulos y muestra "¡Tenés todo!" sin faltantes.
-- `AssistantMessage`: con `recipes` vacío muestra solo el mensaje.
+- `AssistantMessage`: con `recipes` vacío muestra solo el mensaje; si además `detectedIngredients` está vacío y es el último mensaje, muestra las tres acciones rápidas.
 
 ## Criterios de aceptación
 

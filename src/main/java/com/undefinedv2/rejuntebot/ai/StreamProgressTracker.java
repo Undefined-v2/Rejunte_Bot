@@ -1,5 +1,7 @@
 package com.undefinedv2.rejuntebot.ai;
 
+import java.util.regex.Pattern;
+
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 
@@ -9,6 +11,8 @@ import com.undefinedv2.rejuntebot.recipe.ProgressListener;
  * receta), así que alcanza con buscar esas claves en lo acumulado.
  */
 final class StreamProgressTracker {
+
+	private static final Pattern NO_INGREDIENTS = Pattern.compile("\"detectedIngredients\"\\s*:\\s*\\[\\s*]");
 
 	private final ProgressListener listener;
 
@@ -41,8 +45,11 @@ final class StreamProgressTracker {
 				return;
 			}
 			recipesStart = index;
-			listener.onProgress(new ChatProgress(ChatProgress.INGREDIENTS,
-					"Ya tengo los ingredientes. Ahora armo las recetas…"));
+			// Sin ingredientes no hay recetas que armar: el modelo va a responder con una guía.
+			if (!NO_INGREDIENTS.matcher(content.substring(0, index)).find()) {
+				listener.onProgress(new ChatProgress(ChatProgress.INGREDIENTS,
+						"Ya tengo los ingredientes. Ahora armo las recetas…"));
+			}
 		}
 
 		int names = countNames();

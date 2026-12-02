@@ -136,6 +136,19 @@ class NemotronRecipeClientTests {
 	}
 
 	@Test
+	void sinIngredientesNoAvisaQueLosTiene() {
+		NemotronRecipeClient client = client("clave-test");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse("{\"detectedIngredients\": [ ],\"recipes\":[],\"message\":\"Contame qué tenés\"}",
+					"stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		List<ChatProgress> progress = new ArrayList<>();
+		client.suggest(new RecipeRequest("hola", List.of(), List.of()), progress::add);
+
+		assertThat(progress).extracting(ChatProgress::stage).containsExactly(ChatProgress.ANALYZING);
+	}
+
+	@Test
 	void usaTextoPorDefectoSiSoloMandaArchivos() {
 		NemotronRecipeClient client = client("clave-test");
 		server.expect(requestTo(BASE_URL + "/chat/completions"))
