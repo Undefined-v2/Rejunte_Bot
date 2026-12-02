@@ -165,6 +165,51 @@ class ReplyParserTests {
 		assertThat(json).contains("\"category\":\"MUNCHIES\"", "\"categoryLabel\":\"Bajonera\"");
 	}
 
+	@Test
+	void leeYSerializaLaInformacionNutricionalYTacc() {
+		String input = VALID.replace("\"healthyAlternative\": false,", """
+				"healthyAlternative": false,
+				"nutrition": {
+				  "calories": 320,
+				  "carbsGrams": 28,
+				  "proteinGrams": 12,
+				  "glutenFree": true,
+				  "taccNote": "  Sin TACC (verificá el logo en productos envasados)  "
+				},""");
+
+		Reply reply = parser.parse(input);
+		NutritionInfo nutrition = reply.recipes().getFirst().nutrition();
+
+		assertThat(nutrition).isEqualTo(new NutritionInfo(320, 28, 12, true,
+				"Sin TACC (verificá el logo en productos envasados)"));
+
+		String json = JSON.writeValueAsString(reply);
+		assertThat(json).contains("\"calories\":320", "\"carbsGrams\":28", "\"proteinGrams\":12", "\"glutenFree\":true",
+				"\"taccNote\":\"Sin TACC (verificá el logo en productos envasados)\"").doesNotContain("\"empty\"");
+		assertThat(JSON.readValue(json, Reply.class)).isEqualTo(reply);
+	}
+
+	@Test
+	void normalizaValoresNutricionalesInvalidosYNotaDeTaccPorDefecto() {
+		Reply sinNota = parser.parse("""
+				{"ingredients":["harina"],"recipes":[{"name":"Pan casero","steps":["Hornear"],
+				"nutrition":{"calories":-10,"carbsGrams":45,"proteinGrams":8,"glutenFree":false,"taccNote":"  "}}],
+				"message":"ok"}""");
+		assertThat(sinNota.recipes().getFirst().nutrition())
+			.isEqualTo(new NutritionInfo(null, 45, 8, false, "Con TACC"));
+
+		Reply sinTaccSinNota = parser.parse("""
+				{"ingredients":["huevos"],"recipes":[{"name":"Huevos revueltos","steps":["Cocinar"],
+				"nutrition":{"calories":180,"carbsGrams":2,"proteinGrams":14,"glutenFree":true}}],
+				"message":"ok"}""");
+		assertThat(sinTaccSinNota.recipes().getFirst().nutrition().taccNote()).isEqualTo("Sin TACC");
+
+		Reply vacia = parser.parse("""
+				{"ingredients":["huevos"],"recipes":[{"name":"Huevos revueltos","steps":["Cocinar"],
+				"nutrition":{}}],"message":"ok"}""");
+		assertThat(vacia.recipes().getFirst().nutrition()).isNull();
+	}
+
 	private static String withCategory(int timeMinutes, String category) {
 		return VALID.replace("\"timeMinutes\": 40", "\"timeMinutes\": " + timeMinutes)
 			.replace("\"healthyAlternative\": false,", "\"healthyAlternative\": false, \"category\": " + category + ",");
