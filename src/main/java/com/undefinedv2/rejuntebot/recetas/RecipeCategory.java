@@ -10,21 +10,21 @@ public enum RecipeCategory {
 
     TASTY(
             "Más rica pero menos sana",
-            "prioriza el sabor sobre lo nutricional."
-                    + "Admite fritura, queso, crema y manteca."
+            "Prioriza el sabor sobre lo nutricional. "
+                    + "Admite fritura, queso, crema y manteca. "
                     + "Es un plato principal casero, tipo almuerzo de domingo, y puede llevar más tiempo."
     ),
 
     MUNCHIES(
             "Bajonera",
             "Comida de antojo, contundente y simple, que se come con la mano o en el sillón: " +
-                    "sándwiches, pizzas, empanadas, papas, tostados, algo dulce."
+                    "sándwiches, pizzas, empanadas, papas, tostados, algo dulce. "
                     + "Pocos pasos y nada de técnica."
     ),
 
     QUICK(
             "Rápida",
-            "Tiempo total de 20 minutos o menos, contando preparación y cocción."
+            "Tiempo total de 20 minutos o menos, contando preparación y cocción. "
                     + "Sin horno largo, marinados ni reposos."
     );
 
