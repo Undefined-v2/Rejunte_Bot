@@ -43,6 +43,12 @@ interface ChatResponse {
   ingredients: string[];           // Ingredientes que el usuario tiene según la Conversación
   uncertainIngredients: string[];  // Ingredientes dudosos a confirmar (solo en "question")
   recipes: Recipe[];               // solo en "recipes"
+  webRecipes: WebRecipe[];         // recetas reales de la web (hasta 5); solo en "recipes", puede venir vacío
+}
+
+interface WebRecipe {
+  title: string;                   // título de la página
+  url: string;                     // link a la receta; abrirlo en otra pestaña
 }
 
 interface Recipe {
@@ -60,11 +66,15 @@ interface Recipe {
 
 ### Los tres tipos (`kind`)
 
-| `kind` | Qué es | `ingredients` | `uncertainIngredients` | `recipes` |
-|---|---|---|---|---|
-| `recipes` | Respuesta con Recetas | Los que tiene | vacío | 1 o más |
-| `question` | **Consulta**: hay Ingredientes dudosos (en una foto, video o audio) y antes de armar Recetas se le pregunta al usuario si son eso. `message` trae la pregunta | Los seguros (puede venir vacío) | 1 o más | vacío |
-| `guide` | **Guía**: no hay ningún Ingrediente (por ejemplo "hola" o "algo rápido con lo que hay en la heladera") o el mensaje no tiene que ver con cocinar. `message` explica cómo seguir | vacío | vacío | vacío |
+| `kind` | Qué es | `ingredients` | `uncertainIngredients` | `recipes` | `webRecipes` |
+|---|---|---|---|---|---|
+| `recipes` | Respuesta con Recetas | Los que tiene | vacío | 1 o más | 0 a 5 |
+| `question` | **Consulta**: hay Ingredientes dudosos (en una foto, video o audio) y antes de armar Recetas se le pregunta al usuario si son eso. `message` trae la pregunta | Los seguros (puede venir vacío) | 1 o más | vacío | vacío |
+| `guide` | **Guía**: no hay ningún Ingrediente (por ejemplo "hola" o "algo rápido con lo que hay en la heladera") o el mensaje no tiene que ver con cocinar. `message` explica cómo seguir | vacío | vacío | vacío | vacío |
+
+### Recetas de la web (`webRecipes`)
+
+En una respuesta con Recetas, el backend busca en la web (con Tavily) recetas reales que usen los mismos Ingredientes y devuelve hasta 5, las más relevantes primero. Son links para mostrar aparte de las Recetas de Rejunte (por ejemplo, "Más recetas en la web"). Si la búsqueda falla o no está configurada, viene vacío y el resto de la respuesta es igual: el frontend no tiene que mostrar ningún error.
 
 Cómo sigue una Consulta: el usuario contesta con un mensaje común (por ejemplo "sí", "no, es ricota" o "dale, armame algo"). Lo que confirma pasa a ser Ingrediente, lo que corrige queda como lo dijo, y lo que niega o deja sin responder se descarta. La respuesta a ese mensaje nunca es otra Consulta.
 
@@ -109,6 +119,9 @@ Una receta con `healthyAlternative: true` siempre viene después de una con `fal
       "steps": ["Precalentá el horno a 200 °C", "..."],
       "healthyAlternative": true
     }
+  ],
+  "webRecipes": [
+    { "title": "Milanesas de carne al horno", "url": "https://www.ejemplo.com/milanesas-al-horno" }
   ]
 }
 ```
@@ -144,6 +157,7 @@ Etapas (`stage`). El texto para mostrar siempre viene en `message`; conviene tol
 | `thinking` | Solo si el backend tiene prendido el razonamiento del modelo |
 | `ingredients` | El modelo terminó de reconocer los Ingredientes y va a armar Recetas (no aparece en una Consulta ni en una Guía) |
 | `recipe` | Empieza cada Receta |
+| `searching` | Las Recetas están listas y el backend busca recetas en la web (solo en una respuesta con Recetas) |
 
 A veces el backend le pide la respuesta al modelo una segunda vez (por ejemplo, si faltó la Alternativa saludable). Por eso las etapas pueden repetirse: hay que mostrar siempre la última.
 
