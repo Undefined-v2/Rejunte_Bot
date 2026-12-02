@@ -55,7 +55,8 @@ class ChatControllerTests {
 			List.of(new Recipe("Tortilla de papas", "Clásica", 40, "media", 4, List.of("huevos", "papas"),
 					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false, RecipeCategory.TASTY,
 					new NutritionInfo(320, 28, 12, true,
-							"Sin TACC (verificá el logo Sin TACC en los productos envasados)"))),
+							"Sin TACC (verificá el logo Sin TACC en los productos envasados)"),
+					null)),
 			"¡Mirá lo que podés hacer!");
 
 	@Autowired

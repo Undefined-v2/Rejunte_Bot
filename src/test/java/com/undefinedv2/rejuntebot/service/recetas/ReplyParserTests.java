@@ -44,7 +44,7 @@ class ReplyParserTests {
 
 	private static Recipe withIngredients(List<String> used, List<String> missing) {
 		return new Recipe("Panqueques", null, 20, "fácil", 2, used, missing, List.of("Batí"), false, null,
-				null);
+				null, null);
 	}
 
 	@Test
