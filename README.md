@@ -46,7 +46,7 @@ Paso a paso:
 
 ## Paquetes
 
-Todo está en `src/main/java/com/undefinedv2/rejuntebot/`, organizado en capas y, dentro de cada capa, por feature (`ai`, `busqueda`, `chat`, `media`, `recetas`, `tracker`, `web`). Los tests siguen la misma estructura.
+Todo está en `src/main/java/com/undefinedv2/rejuntebot/`, organizado en capas y, dentro de cada capa, por feature (`ai`, `busqueda`, `chat`, `limite`, `media`, `recetas`, `tracker`, `web`). Los tests siguen la misma estructura.
 
 Las dependencias van en un solo sentido: `controller` → `service` → `util`. Las capas `dto`, `model`, `exception` y `config` se pueden usar desde cualquier lado.
 
@@ -54,6 +54,7 @@ Las dependencias van en un solo sentido: `controller` → `service` → `util`. 
 |---|---|---|---|
 | `controller` | `chat` | `ChatController` | Endpoints `/api/chat`. |
 | | | `ChatStreamer` | Responde por Server-Sent Events, en un hilo virtual, con heartbeat. |
+| | `limite` | `RateLimitInterceptor` | Aplica los límites de uso antes del controller. |
 | | `web` | `ApiExceptionHandler` | Convierte las excepciones en errores Problem Details. |
 | `service` | `chat` | `ChatService` | Orquesta todo el flujo de arriba. |
 | | | `ConversationStore` | Historial en memoria, con tope de Conversaciones y de mensajes por Conversación. |
@@ -63,6 +64,7 @@ Las dependencias van en un solo sentido: `controller` → `service` → `util`. 
 | | | `ReplyPolicy` | Reglas del dominio con el contexto de la Conversación. |
 | | | `IngredientGrounding` | Controla que los Ingredientes los haya nombrado el usuario (ver abajo). |
 | | `busqueda` | `BuscadorRecetas`, `TavilyBuscadorRecetas` | Busca recetas en la web con Tavily: con la consulta del modelo o, si no hay, con los Ingredientes (1 o 2 consultas), sin URLs repetidas. |
+| | `limite` | `RateLimiter`, `InMemoryRateLimiter` | Cuenta los mensajes por IP y por día. |
 | | `media` | `MediaInspector` | Valida los archivos por sus bytes y los pasa a data URI. |
 | | `tracker` | `ProgressListener` | Recibe los avisos de progreso; `withoutRepeats` descarta los repetidos. |
 | | | `StreamProgressTracker` | Saca el progreso del JSON a medida que llega. |
@@ -75,10 +77,11 @@ Las dependencias van en un solo sentido: `controller` → `service` → `util`. 
 | | | `Recipe`, `NutritionInfo`, `RecipeCategory` | Una Receta, su información nutricional y las 4 Categorías. |
 | | `chat` | `ConversationTurn` | Un mensaje del historial. |
 | | `media` | `MediaAttachment`, `MediaKind` | Un archivo ya validado y su tipo. |
-| `exception` | `ai`, `chat`, `media` | `AiProviderException`, `AiBusyException`, `AiNotConfiguredException`, `InvalidChatRequestException`, `UnsupportedMediaException` | Los errores que `ApiExceptionHandler` convierte en respuestas HTTP. |
+| `exception` | `ai`, `chat`, `limite`, `media` | `AiProviderException`, `AiBusyException`, `AiNotConfiguredException`, `InvalidChatRequestException`, `RateLimitExceededException`, `UnsupportedMediaException` | Los errores que `ApiExceptionHandler` convierte en respuestas HTTP. |
 | `config` | `ai` | `NvidiaConfig`, `NvidiaProperties` | El `RestClient` y la configuración (`nvidia.*`). |
 | | `busqueda` | `SearchConfig`, `SearchProperties` | El `RestClient` y la configuración (`search.*`). |
 | | `chat` | `ChatProperties` | Límites del chat (`chat.*` en `application.properties`). |
+| | `limite` | `LimitsConfig`, `LimitsProperties` | El reloj y la configuración (`limits.*`). |
 | | `web` | `CorsConfig` | Qué orígenes del frontend pueden llamar a la API. |
 
 `service/recetas/RecetasPrompt` es un prompt aparte que el chat no usa: la Categoría se pide en `RecipePrompt`.
@@ -146,7 +149,7 @@ Ejemplo de respuesta (recortada):
 }
 ```
 
-Los errores vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457), con un `detail` que se puede mostrar al usuario: 400 (mensaje inválido), 413 (archivo muy grande), 415 (formato no soportado), 502 (falló la IA) y 503 (falta la API key de NVIDIA, o la IA está saturada).
+Los errores vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457), con un `detail` que se puede mostrar al usuario: 400 (mensaje inválido), 413 (archivo muy grande), 415 (formato no soportado), 429 (límite de uso, con `Retry-After`), 502 (falló la IA) y 503 (falta la API key de NVIDIA, o la IA está saturada).
 
 ## Decisiones de diseño
 
@@ -156,6 +159,7 @@ Los errores vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/r
 - **La búsqueda web nunca rompe el chat.** Si Tavily falla o falta `SEARCH_API_KEY`, se loguea un warn y `webRecipes` viene vacío. Las recetas de la web no se guardan en el historial.
 - **La Categoría es solo una etiqueta.** No cambia qué Recetas se proponen: la regla de recetas nutritivas y la Alternativa saludable siguen igual. El texto de las categorías en el prompt se genera desde `RecipeCategory`, así no se desincroniza, y si el modelo no manda una válida hay un fallback.
 - **Reintento ante un 429.** Si NVIDIA responde que hay demasiados pedidos, `NemotronRecipeClient` espera lo que diga `Retry-After` (o 2 y 4 s) y reintenta hasta 2 veces, avisando con la etapa `waiting`. Si pide más de 10 s o sigue saturada, se responde 503 para no dejar al usuario colgado.
+- **Límites de uso en memoria.** `RateLimitInterceptor` cuenta los mensajes antes de que el controller haga algo: 30 por IP en una hora y 500 por día entre todos (se reinicia a la medianoche argentina). El de IP es generoso porque en una presentación muchos comparten el wifi. La IP sale de `X-Forwarded-For`, que se puede falsear: el tope global es la protección de fondo. Los contadores se pierden al reiniciar; `RateLimiter` es una interfaz por si hace falta Redis.
 - **Streaming con heartbeat.** Con un video, el modelo puede tardar un minuto sin escribir nada. `ChatStreamer` manda un comentario `: ping` cada 15 s para que los proxies no corten la conexión. Si el cliente se va, se interrumpe el pedido a NVIDIA.
 - **El modelo no decide el tipo de respuesta.** `Reply` lo deduce: con dudosos es una Consulta, con Recetas es `recipes` y sin Recetas es una Guía.
 
@@ -169,6 +173,9 @@ Las API keys van en variables de entorno, nunca en el código. Copiá `.env.exam
 | `NVIDIA_BASE_URL` | URL base de la API. Por defecto `https://integrate.api.nvidia.com/v1`. |
 | `NVIDIA_MODEL` | Modelo a usar. Por defecto `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`; tiene que aceptar imagen, video y audio. |
 | `SEARCH_API_KEY` | API key de [Tavily](https://tavily.com). Sin ella, `webRecipes` viene vacío. |
+| `LIMITS_ENABLED` | Si se aplican los límites de uso. Por defecto `true`. |
+| `LIMITS_PER_IP_PER_HOUR` | Mensajes por IP en una hora. Por defecto 30. |
+| `LIMITS_DAILY_GLOBAL` | Mensajes por día entre todos. Por defecto 500. |
 | `CORS_ALLOWED_ORIGINS` | Orígenes del frontend que pueden llamar a la API, separados por coma. |
 
 El resto (tope de tokens, razonamiento del modelo, timeouts, límites del chat y de subida) está en `src/main/resources/application.properties`.
@@ -214,6 +221,7 @@ Ningún test llama a NVIDIA ni a Tavily de verdad:
 - `controller/chat/ChatStreamHeartbeatTests`: que el stream mande el `: ping`.
 - `service/ai/NemotronRecipeClientTests` y `service/busqueda/TavilyBuscadorRecetasTests`: el HTTP contra NVIDIA y Tavily, simulado con `MockRestServiceServer`.
 - `service/recetas/*Tests` y `service/tracker/ProgressListenerTests`: el parser, cada regla del dominio y el filtro de avisos repetidos, sin Spring.
+- `service/limite/InMemoryRateLimiterTests` y `controller/limite/RateLimitTests`: los límites de uso, con un reloj manual y por HTTP.
 - `service/media/MediaInspectorTests`, `service/ai/RecipePromptTests`, `service/recetas/RecetasPromptTest`: piezas sueltas.
 
 ## Cómo trabajamos

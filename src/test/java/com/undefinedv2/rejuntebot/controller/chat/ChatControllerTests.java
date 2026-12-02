@@ -45,7 +45,7 @@ import com.undefinedv2.rejuntebot.service.tracker.ProgressListener;
 
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest
+@SpringBootTest(properties = "limits.enabled=false")
 @AutoConfigureMockMvc
 class ChatControllerTests {
 

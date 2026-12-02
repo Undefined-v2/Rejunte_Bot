@@ -229,6 +229,7 @@ Vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`ap
 | 400 | Mensaje vacío, texto muy largo, más de 5 archivos o `conversationId` que no es UUID | Respuesta HTTP, antes de abrir el stream |
 | 413 | Archivos más grandes que el máximo | Respuesta HTTP, antes de abrir el stream |
 | 415 | Formato de archivo no soportado (`detail` nombra el archivo) | Respuesta HTTP, antes de abrir el stream |
+| 429 | Muchos mensajes desde la misma IP, o la demo llegó al límite del día (`detail` dice cuál). `Retry-After` trae los segundos a esperar | Respuesta HTTP, antes de abrir el stream |
 | 500 | Error inesperado | Evento `error` |
 | 502 | La IA falló o respondió algo inválido | Evento `error` |
 | 503 | Falta configurar `NVIDIA_API_KEY`, o la IA está saturada y no alcanzó con reintentar (`detail` dice cuál) | Evento `error` |
