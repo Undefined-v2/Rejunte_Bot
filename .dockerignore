@@ -1,0 +1,6 @@
+# Solo entra a la imagen lo que hace falta para compilar (nunca el .env)
+*
+!mvnw
+!pom.xml
+!.mvn
+!src

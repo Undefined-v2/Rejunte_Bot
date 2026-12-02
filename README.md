@@ -2,7 +2,7 @@
 
 Backend de **Rejunte**, un chat web de bienestar con IA. Le contás qué tenés en casa (por texto, foto, video o audio) y te propone recetas saludables con eso, más links a recetas reales de la web. Está hecho en Java 21 con Spring Boot. El frontend vive en otro repo y habla con este backend por HTTP.
 
-Ejemplo: mandás una foto de la heladera y el texto "algo rápido". El back reconoce los Ingredientes, te propone 2 o 3 Recetas con pasos, Faltantes y Categoría, y suma hasta 5 links a recetas parecidas de la web.
+Ejemplo: mandás una foto de la heladera y el texto "algo rápido". El back reconoce los Ingredientes, te propone de 1 a 3 Recetas con pasos, Faltantes y Categoría, y suma hasta 5 links a recetas parecidas de la web.
 
 ## Documentación
 
@@ -180,6 +180,19 @@ Queda en <http://localhost:8080>. Para probarlo sin frontend:
 ```bash
 curl -X POST localhost:8080/api/chat/messages -H "Content-Type: application/json" -d '{"text":"tengo huevos y papas"}'
 ```
+
+## Docker y deploy
+
+Las claves se pasan al correrlo; no quedan en la imagen.
+
+```bash
+docker build -t rejunte-bot .
+docker run --rm -p 8080:8080 --env-file .env rejunte-bot
+```
+
+En el hosting se cargan `NVIDIA_API_KEY`, `SEARCH_API_KEY` y `CORS_ALLOWED_ORIGINS` (el dominio del front). `PORT` es el puerto (por defecto 8080); Railway y Render lo cargan solos. El chequeo de salud es `/actuator/health`.
+
+Tiene que correr **una sola instancia**, porque el historial vive en memoria. Recomendado: Railway, en un plan que no se duerma.
 
 ## Tests
 
