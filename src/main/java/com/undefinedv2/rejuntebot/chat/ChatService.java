@@ -100,7 +100,9 @@ public class ChatService {
 	 * consulta que armó el modelo (o con los Ingredientes, si no armó ninguna); esas no se guardan en
 	 * el historial.
 	 */
-	public ChatResponse answer(PreparedMessage message, ProgressListener listener) {
+	public ChatResponse answer(PreparedMessage message, ProgressListener progressListener) {
+		// Si se le pide la respuesta de nuevo a la IA, sus avisos no se repiten en la pantalla.
+		ProgressListener listener = ProgressListener.withoutRepeats(progressListener);
 		List<ConversationTurn> history = conversationStore.history(message.conversationId());
 		RecipeRequest request = new RecipeRequest(message.text(), message.media(), history);
 		boolean hasMedia = !message.media().isEmpty();

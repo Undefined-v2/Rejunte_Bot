@@ -2,6 +2,7 @@ package com.undefinedv2.rejuntebot.chat;
 
 import java.util.List;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,16 +35,30 @@ public class ChatController {
 	 * el stream; los de la IA llegan como evento {@code error}.
 	 */
 	@PostMapping(path = "/messages/stream", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	public SseEmitter streamWithFiles(@RequestParam(required = false) String conversationId,
+	public ResponseEntity<SseEmitter> streamWithFiles(@RequestParam(required = false) String conversationId,
 			@RequestParam(required = false) String text,
 			@RequestPart(name = "files", required = false) List<MultipartFile> files) {
-		return chatStreamer.stream(chatService.prepare(conversationId, text, files));
+		return unbuffered(chatStreamer.stream(chatService.prepare(conversationId, text, files)));
 	}
 
 	/** Igual que {@code POST /messages} con JSON, pero responde Server-Sent Events con el progreso. */
 	@PostMapping(path = "/messages/stream", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public SseEmitter streamText(@RequestBody TextMessageRequest request) {
-		return chatStreamer.stream(chatService.prepare(request.conversationId(), request.text(), List.of()));
+	public ResponseEntity<SseEmitter> streamText(@RequestBody TextMessageRequest request) {
+		return unbuffered(
+				chatStreamer.stream(chatService.prepare(request.conversationId(), request.text(), List.of())));
+	}
+
+	/**
+	 * Le pide a los proxies que pasen cada evento apenas llega. Sin esto, un proxy que comprime (el
+	 * de Next.js en desarrollo comprime con gzip) junta todo el stream y lo entrega al final, y el
+	 * usuario no ve el progreso. {@code no-transform} frena la compresión y
+	 * {@code X-Accel-Buffering: no} el buffer de nginx.
+	 */
+	private static ResponseEntity<SseEmitter> unbuffered(SseEmitter emitter) {
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CACHE_CONTROL, "no-cache, no-transform")
+			.header("X-Accel-Buffering", "no")
+			.body(emitter);
 	}
 
 	/** Mensaje con archivos: {@code multipart/form-data} con {@code text}, {@code files} y {@code conversationId}. */
