@@ -25,8 +25,9 @@ import com.undefinedv2.rejuntebot.media.MediaKind;
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
 import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
-import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
-import com.undefinedv2.rejuntebot.recipe.RecipeSuggestionParser;
+import com.undefinedv2.rejuntebot.recipe.Reply;
+import com.undefinedv2.rejuntebot.recipe.ReplyKind;
+import com.undefinedv2.rejuntebot.recipe.ReplyParser;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,7 +38,7 @@ class NemotronRecipeClientTests {
 	private static final String MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 
 	private static final String ANSWER = """
-			{"detectedIngredients":["tomate","arroz"],"recipes":[
+			{"kind":"recipes","ingredients":["tomate","arroz"],"uncertainIngredients":[],"recipes":[
 			{"name":"Salsa","steps":["Cocinar"]},
 			{"name":"Arroz con tomate","steps":["Hervir","Mezclar"]}],"message":"Listo"}""";
 
@@ -52,7 +53,7 @@ class NemotronRecipeClientTests {
 			.baseUrl(BASE_URL)
 			.defaultHeader("Authorization", "Bearer " + apiKey);
 		server = MockRestServiceServer.bindTo(builder).build();
-		return new NemotronRecipeClient(builder.build(), properties, new RecipeSuggestionParser(JSON), JSON);
+		return new NemotronRecipeClient(builder.build(), properties, new ReplyParser(JSON), JSON);
 	}
 
 	/** Arma una respuesta SSE como la de NVIDIA, partiendo {@code content} en pedazos chicos. */
@@ -89,7 +90,7 @@ class NemotronRecipeClientTests {
 			.andExpect(jsonPath("$.chat_template_kwargs.enable_thinking").value(false))
 			.andExpect(jsonPath("$.messages[0].role").value("system"))
 			.andExpect(jsonPath("$.messages[0].content").value(Matchers.containsString("JSON")))
-			.andExpect(jsonPath("$.messages[0].content").value(Matchers.containsString("tienen que ser saludables")))
+			.andExpect(jsonPath("$.messages[0].content").value(Matchers.containsString("Pedido explícito")))
 			.andExpect(jsonPath("$.messages[1].role").value("user"))
 			.andExpect(jsonPath("$.messages[1].content").value("tengo arroz"))
 			.andExpect(jsonPath("$.messages[2].role").value("assistant"))
@@ -111,9 +112,9 @@ class NemotronRecipeClientTests {
 				List.of(new ConversationTurn(ConversationTurn.Role.USER, "tengo arroz"),
 						new ConversationTurn(ConversationTurn.Role.ASSISTANT, "{\"recipes\":[]}")));
 
-		RecipeSuggestion suggestion = client.suggest(request);
+		Reply suggestion = client.suggest(request);
 
-		assertThat(suggestion.detectedIngredients()).containsExactly("tomate", "arroz");
+		assertThat(suggestion.ingredients()).containsExactly("tomate", "arroz");
 		assertThat(suggestion.recipes()).extracting(r -> r.name()).containsExactly("Salsa", "Arroz con tomate");
 		server.verify();
 	}
@@ -136,10 +137,60 @@ class NemotronRecipeClientTests {
 	}
 
 	@Test
+	void enUnaConsultaNoAvisaQueArmaRecetas() {
+		NemotronRecipeClient client = client("clave-test");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse("""
+					{"kind":"question","ingredients":["tomate"],"uncertainIngredients":["queso"],"recipes":[],
+					"message":"¿Eso es queso?"}""", "stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		List<ChatProgress> progress = new ArrayList<>();
+		Reply reply = client.suggest(new RecipeRequest("",
+				List.of(new MediaAttachment(MediaKind.IMAGE, "image/png", new byte[] { 1 })), List.of()), progress::add);
+
+		assertThat(reply.kind()).isEqualTo(ReplyKind.QUESTION);
+		assertThat(progress).extracting(ChatProgress::stage).containsExactly(ChatProgress.ANALYZING);
+	}
+
+	@Test
+	void siFaltaLaAlternativaSaludableLaPideUnaVezMas() {
+		NemotronRecipeClient client = client("clave-test");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse("""
+					{"explicitRequest":true,"ingredients":["carne"],"recipes":[
+					{"name":"Milanesas fritas","steps":["Freír"]}],"message":"ok"}""", "stop", false),
+					MediaType.TEXT_EVENT_STREAM));
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andExpect(jsonPath("$.messages[1].content[1].text").value(RecipePrompt.ADD_HEALTHY_ALTERNATIVE))
+			.andRespond(withSuccess(sse("""
+					{"explicitRequest":true,"ingredients":["carne"],"recipes":[
+					{"name":"Milanesas fritas","steps":["Freír"]},
+					{"name":"Milanesas al horno","steps":["Hornear"],"healthyAlternative":true}],"message":"ok"}""",
+					"stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		Reply reply = client.suggest(new RecipeRequest("quiero milanesas fritas", List.of(), List.of()));
+
+		assertThat(reply.recipes()).extracting(r -> r.healthyAlternative()).containsExactly(false, true);
+		server.verify();
+	}
+
+	@Test
+	void sinConsultaAgregaLaIndicacionAlMensajeDelUsuario() {
+		NemotronRecipeClient client = client("clave-test");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andExpect(jsonPath("$.messages[1].content[0].text").value("dale, armame algo"))
+			.andExpect(jsonPath("$.messages[1].content[1].text").value(RecipePrompt.NO_QUESTIONS))
+			.andRespond(withSuccess(sse(ANSWER, "stop", false), MediaType.TEXT_EVENT_STREAM));
+
+		client.suggest(new RecipeRequest("dale, armame algo", List.of(), List.of()).withoutQuestions());
+		server.verify();
+	}
+
+	@Test
 	void sinIngredientesNoAvisaQueLosTiene() {
 		NemotronRecipeClient client = client("clave-test");
 		server.expect(requestTo(BASE_URL + "/chat/completions"))
-			.andRespond(withSuccess(sse("{\"detectedIngredients\": [ ],\"recipes\":[],\"message\":\"Contame qué tenés\"}",
+			.andRespond(withSuccess(sse("{\"ingredients\": [ ],\"recipes\":[],\"message\":\"Contame qué tenés\"}",
 					"stop", false), MediaType.TEXT_EVENT_STREAM));
 
 		List<ChatProgress> progress = new ArrayList<>();

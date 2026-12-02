@@ -34,7 +34,7 @@ import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.Recipe;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
 import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
-import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
+import com.undefinedv2.rejuntebot.recipe.Reply;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -44,9 +44,9 @@ class ChatControllerTests {
 
 	private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0 };
 
-	private static final RecipeSuggestion SUGGESTION = new RecipeSuggestion(List.of("huevos", "papas"),
+	private static final Reply SUGGESTION = new Reply(List.of("huevos", "papas"), List.of(),
 			List.of(new Recipe("Tortilla de papas", "Clásica", 40, "media", 4, List.of("huevos", "papas"),
-					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"))),
+					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false)),
 			"¡Mirá lo que podés hacer!");
 
 	@Autowired
@@ -68,9 +68,12 @@ class ChatControllerTests {
 				.param("text", "esto tengo en la heladera"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.conversationId").isNotEmpty())
+			.andExpect(jsonPath("$.kind").value("recipes"))
 			.andExpect(jsonPath("$.message").value("¡Mirá lo que podés hacer!"))
-			.andExpect(jsonPath("$.detectedIngredients[0]").value("huevos"))
+			.andExpect(jsonPath("$.ingredients[0]").value("huevos"))
+			.andExpect(jsonPath("$.uncertainIngredients").isEmpty())
 			.andExpect(jsonPath("$.recipes[0].name").value("Tortilla de papas"))
+			.andExpect(jsonPath("$.recipes[0].healthyAlternative").value(false))
 			.andExpect(jsonPath("$.recipes[0].missingIngredients[0]").value("cebolla"))
 			.andExpect(jsonPath("$.recipes[0].steps.length()").value(3));
 
@@ -211,6 +214,65 @@ class ChatControllerTests {
 				.accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(status().isUnsupportedMediaType());
 		verify(aiClient, never()).suggest(any(), any());
+	}
+
+	@Test
+	void unaFotoConDudososDevuelveUnaConsulta() throws Exception {
+		when(aiClient.suggest(any(), any()))
+			.thenReturn(new Reply(List.of("tomate"), List.of("queso"), List.of(), "¿Eso es queso?"));
+
+		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("question"))
+			.andExpect(jsonPath("$.ingredients[0]").value("tomate"))
+			.andExpect(jsonPath("$.uncertainIngredients[0]").value("queso"))
+			.andExpect(jsonPath("$.recipes").isEmpty());
+	}
+
+	@Test
+	void sinIngredientesDevuelveUnaGuia() throws Exception {
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
+
+		// El modelo inventó huevos y papas: no aparecen en el texto.
+		mockMvc
+			.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"text\":\"algo rápido con lo que hay en la heladera\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("guide"))
+			.andExpect(jsonPath("$.ingredients").isEmpty())
+			.andExpect(jsonPath("$.recipes").isEmpty());
+	}
+
+	@Test
+	void siUnTextoVuelveAPreguntarSePideDeNuevoSinConsulta() throws Exception {
+		when(aiClient.suggest(any(), any()))
+			.thenReturn(new Reply(List.of("huevos"), List.of("queso"), List.of(), "¿Eso es queso?"), SUGGESTION);
+
+		mockMvc
+			.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"text\":\"dale, tengo huevos y papas\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("recipes"));
+
+		ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+		verify(aiClient, times(2)).suggest(captor.capture(), any());
+		assertThat(captor.getAllValues()).extracting(RecipeRequest::noQuestions).containsExactly(false, true);
+	}
+
+	@Test
+	void unaGuiaNoMuestraIngredientes() throws Exception {
+		// El usuario tiene huevos pero el mensaje no es de cocina: el modelo no arma Recetas.
+		Reply offTopic = new Reply(List.of("huevos"), List.of(), List.of(), "Solo te ayudo con recetas.");
+		when(aiClient.suggest(any(), any())).thenReturn(offTopic, offTopic);
+
+		mockMvc
+			.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"text\":\"tengo huevos, ¿cuánto sale un auto?\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("guide"))
+			.andExpect(jsonPath("$.ingredients").isEmpty())
+			.andExpect(jsonPath("$.message").value("Solo te ayudo con recetas."));
+		verify(aiClient, times(2)).suggest(any(), any());
 	}
 
 }

@@ -1,5 +1,6 @@
 package com.undefinedv2.rejuntebot.ai;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
@@ -7,12 +8,17 @@ import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 
 /**
  * Mira el texto que va llegando del modelo y avisa cuando pasa de etapa. El JSON tiene un orden
- * fijo (primero {@code detectedIngredients}, después {@code recipes} con un {@code name} por
- * receta), así que alcanza con buscar esas claves en lo acumulado.
+ * fijo ({@code kind}, {@code ingredients}, {@code uncertainIngredients} y después {@code recipes}
+ * con un {@code name} por receta), así que alcanza con buscar esas claves en lo acumulado.
  */
 final class StreamProgressTracker {
 
-	private static final Pattern NO_INGREDIENTS = Pattern.compile("\"detectedIngredients\"\\s*:\\s*\\[\\s*]");
+	/** La clave {@code "recipes":}; sin los dos puntos coincidiría con el valor de {@code "kind"}. */
+	private static final Pattern RECIPES_KEY = Pattern.compile("\"recipes\"\\s*:");
+
+	/** Señales de que no vienen Recetas: sin Ingredientes, con dudosos, o una Consulta o Guía. */
+	private static final Pattern NO_RECIPES_COMING = Pattern.compile("\"ingredients\"\\s*:\\s*\\[\\s*]"
+			+ "|\"uncertainIngredients\"\\s*:\\s*\\[\\s*\"" + "|\"kind\"\\s*:\\s*\"(question|guide)\"");
 
 	private final ProgressListener listener;
 
@@ -36,17 +42,16 @@ final class StreamProgressTracker {
 	}
 
 	void onContent(String delta) {
-		int searchFrom = Math.max(0, content.length() - 16);
+		int searchFrom = Math.max(0, content.length() - 32);
 		content.append(delta);
 
 		if (recipesStart < 0) {
-			int index = content.indexOf("\"recipes\"", searchFrom);
-			if (index < 0) {
+			Matcher key = RECIPES_KEY.matcher(content);
+			if (!key.find(searchFrom)) {
 				return;
 			}
-			recipesStart = index;
-			// Sin ingredientes no hay recetas que armar: el modelo va a responder con una guía.
-			if (!NO_INGREDIENTS.matcher(content.substring(0, index)).find()) {
+			recipesStart = key.start();
+			if (!NO_RECIPES_COMING.matcher(content.substring(0, recipesStart)).find()) {
 				listener.onProgress(new ChatProgress(ChatProgress.INGREDIENTS,
 						"Ya tengo los ingredientes. Ahora armo las recetas…"));
 			}

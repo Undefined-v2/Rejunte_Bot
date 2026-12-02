@@ -14,13 +14,12 @@ import com.undefinedv2.rejuntebot.media.MediaAttachment;
 import com.undefinedv2.rejuntebot.media.MediaInspector;
 import com.undefinedv2.rejuntebot.media.MediaKind;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
-import com.undefinedv2.rejuntebot.recipe.IngredientGrounding;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
 import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
-import com.undefinedv2.rejuntebot.recipe.RecipeSuggestion;
+import com.undefinedv2.rejuntebot.recipe.Reply;
+import com.undefinedv2.rejuntebot.recipe.ReplyPolicy;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -37,16 +36,16 @@ public class ChatService {
 
 	private final JsonMapper jsonMapper;
 
-	private final IngredientGrounding grounding;
+	private final ReplyPolicy replyPolicy;
 
 	public ChatService(RecipeAIClient aiClient, MediaInspector mediaInspector, ConversationStore conversationStore,
-			ChatProperties properties, JsonMapper jsonMapper, IngredientGrounding grounding) {
+			ChatProperties properties, JsonMapper jsonMapper, ReplyPolicy replyPolicy) {
 		this.aiClient = aiClient;
 		this.mediaInspector = mediaInspector;
 		this.conversationStore = conversationStore;
 		this.properties = properties;
 		this.jsonMapper = jsonMapper;
-		this.grounding = grounding;
+		this.replyPolicy = replyPolicy;
 	}
 
 	public ChatResponse send(String conversationId, String text, List<MultipartFile> files) {
@@ -81,44 +80,30 @@ public class ChatService {
 		return new PreparedMessage(id, cleanText, List.copyOf(media));
 	}
 
-	/** Le pide las recetas a la IA y guarda el intercambio en el historial. */
+	/**
+	 * Le pide la respuesta a la IA, le aplica las reglas del dominio y guarda el intercambio en el
+	 * historial.
+	 */
 	public ChatResponse answer(PreparedMessage message, ProgressListener listener) {
 		List<ConversationTurn> history = conversationStore.history(message.conversationId());
-		RecipeSuggestion suggestion = aiClient.suggest(new RecipeRequest(message.text(), message.media(), history),
-				listener);
-		if (message.media().isEmpty()) {
-			suggestion = grounding.apply(knownText(message.text(), history), suggestion);
+		RecipeRequest request = new RecipeRequest(message.text(), message.media(), history);
+		boolean hasMedia = !message.media().isEmpty();
+		Reply reply = replyPolicy.apply(aiClient.suggest(request, listener), message.text(), hasMedia, history);
+
+		// Un mensaje solo de texto con Ingredientes tiene que terminar en Recetas: si el modelo
+		// repregunta (por ejemplo, vuelve sobre una Consulta que el usuario ya respondió o ignoró, o
+		// pregunta "¿tenés manteca?"), se le pide una vez más que responda sin preguntas, para no
+		// quedar en un loop. Si igual no arma Recetas (por ejemplo, el mensaje no tenía que ver con
+		// cocinar), queda como Guía.
+		if (!hasMedia && reply.recipes().isEmpty() && !reply.ingredients().isEmpty()) {
+			reply = replyPolicy.apply(aiClient.suggest(request.withoutQuestions(), listener), message.text(), hasMedia,
+					history);
 		}
 
 		conversationStore.append(message.conversationId(),
 				new ConversationTurn(ConversationTurn.Role.USER, describeUserTurn(message.text(), message.media())),
-				new ConversationTurn(ConversationTurn.Role.ASSISTANT, jsonMapper.writeValueAsString(suggestion)));
-		return ChatResponse.of(message.conversationId(), suggestion);
-	}
-
-	/**
-	 * Texto contra el que se controlan los ingredientes: lo que escribió el usuario en toda la
-	 * conversación y los ingredientes ya detectados en respuestas anteriores (que pueden venir de
-	 * fotos o audios). No incluye las recetas ni los mensajes de la IA, para que un ingrediente que
-	 * la IA sugirió no cuente como si el usuario lo tuviera.
-	 */
-	private String knownText(String text, List<ConversationTurn> history) {
-		StringBuilder known = new StringBuilder(text);
-		for (ConversationTurn turn : history) {
-			if (turn.role() == ConversationTurn.Role.USER) {
-				known.append('\n').append(turn.content());
-			}
-			else {
-				try {
-					RecipeSuggestion previous = jsonMapper.readValue(turn.content(), RecipeSuggestion.class);
-					previous.detectedIngredients().forEach(i -> known.append('\n').append(i));
-				}
-				catch (JacksonException ignored) {
-					// Turno viejo con otro formato: no aporta ingredientes.
-				}
-			}
-		}
-		return known.toString();
+				new ConversationTurn(ConversationTurn.Role.ASSISTANT, jsonMapper.writeValueAsString(reply)));
+		return ChatResponse.of(message.conversationId(), reply);
 	}
 
 	public record PreparedMessage(UUID conversationId, String text, List<MediaAttachment> media) {
@@ -145,7 +130,7 @@ public class ChatService {
 	/**
 	 * Los archivos no se vuelven a mandar en los mensajes siguientes (sería caro); en el historial
 	 * queda el texto y una nota de qué adjuntó. Lo que la IA vio en ellos queda en su respuesta
-	 * (detectedIngredients).
+	 * (ingredients).
 	 */
 	private static String describeUserTurn(String text, List<MediaAttachment> media) {
 		if (media.isEmpty()) {
