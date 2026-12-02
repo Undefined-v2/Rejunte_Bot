@@ -22,7 +22,7 @@ public record NvidiaProperties(String apiKey,
 		@DefaultValue("https://integrate.api.nvidia.com/v1") String baseUrl,
 		@DefaultValue("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning") String model,
 		@DefaultValue("4096") int maxTokens,
-		@DefaultValue("0.6") double temperature,
+		@DefaultValue("0.3") double temperature,
 		@DefaultValue("false") boolean enableThinking,
 		@DefaultValue("120s") Duration timeout) {
 

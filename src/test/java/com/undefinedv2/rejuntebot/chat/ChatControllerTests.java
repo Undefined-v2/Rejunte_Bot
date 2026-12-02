@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
@@ -23,10 +24,13 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.media.MediaKind;
+import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
+import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.Recipe;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
 import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
@@ -56,7 +60,7 @@ class ChatControllerTests {
 
 	@Test
 	void mensajeConImagenDevuelveRecetas() throws Exception {
-		when(aiClient.suggest(any())).thenReturn(SUGGESTION);
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
 
 		mockMvc
 			.perform(multipart("/api/chat/messages")
@@ -71,7 +75,7 @@ class ChatControllerTests {
 			.andExpect(jsonPath("$.recipes[0].steps.length()").value(3));
 
 		ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
-		verify(aiClient).suggest(captor.capture());
+		verify(aiClient).suggest(captor.capture(), any());
 		assertThat(captor.getValue().text()).isEqualTo("esto tengo en la heladera");
 		assertThat(captor.getValue().media()).singleElement().satisfies(m -> {
 			assertThat(m.kind()).isEqualTo(MediaKind.IMAGE);
@@ -82,7 +86,7 @@ class ChatControllerTests {
 
 	@Test
 	void elSegundoMensajeLlevaElHistorial() throws Exception {
-		when(aiClient.suggest(any())).thenReturn(SUGGESTION);
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
 
 		String body = mockMvc
 			.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
@@ -99,7 +103,7 @@ class ChatControllerTests {
 			.andExpect(jsonPath("$.conversationId").value(conversationId));
 
 		ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
-		verify(aiClient, times(2)).suggest(captor.capture());
+		verify(aiClient, times(2)).suggest(captor.capture(), any());
 		List<ConversationTurn> history = captor.getAllValues().get(1).history();
 		assertThat(history).hasSize(2);
 		assertThat(history.get(0).role()).isEqualTo(ConversationTurn.Role.USER);
@@ -116,7 +120,7 @@ class ChatControllerTests {
 		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"  \"}"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.detail").isNotEmpty());
-		verify(aiClient, never()).suggest(any());
+		verify(aiClient, never()).suggest(any(), any());
 	}
 
 	@Test
@@ -134,7 +138,7 @@ class ChatControllerTests {
 				.file(new MockMultipartFile("files", "lista.txt", "text/plain", "tomates".getBytes())))
 			.andExpect(status().isUnsupportedMediaType())
 			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("lista.txt")));
-		verify(aiClient, never()).suggest(any());
+		verify(aiClient, never()).suggest(any(), any());
 	}
 
 	@Test
@@ -148,11 +152,65 @@ class ChatControllerTests {
 
 	@Test
 	void falloDeLaIaDa502() throws Exception {
-		when(aiClient.suggest(any())).thenThrow(new AiProviderException("se cayó"));
+		when(aiClient.suggest(any(), any())).thenThrow(new AiProviderException("se cayó"));
 
 		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"tomates\"}"))
 			.andExpect(status().isBadGateway())
 			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Probá de nuevo")));
+	}
+
+	@Test
+	void streamMandaProgresoYResultado() throws Exception {
+		when(aiClient.suggest(any(), any())).thenAnswer(invocation -> {
+			ProgressListener listener = invocation.getArgument(1);
+			listener.onProgress(new ChatProgress(ChatProgress.ANALYZING, "Mirando tu foto…"));
+			listener.onProgress(new ChatProgress(ChatProgress.RECIPE, "Escribiendo la receta 1…"));
+			return SUGGESTION;
+		});
+
+		MvcResult result = mockMvc
+			.perform(multipart("/api/chat/messages/stream").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(request().asyncStarted())
+			.andReturn();
+		result.getAsyncResult(5000);
+
+		assertThat(result.getResponse().getContentType()).startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+		String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		assertThat(body).containsSubsequence("event:progress", "\"stage\":\"analyzing\"", "Mirando tu foto",
+				"event:progress", "Escribiendo la receta 1", "event:result", "\"conversationId\"",
+				"Tortilla de papas");
+	}
+
+	@Test
+	void streamMandaElErrorDeLaIaComoEvento() throws Exception {
+		when(aiClient.suggest(any(), any())).thenThrow(new AiProviderException("se cayó"));
+
+		MvcResult result = mockMvc
+			.perform(post("/api/chat/messages/stream").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"text\":\"tomates\"}"))
+			.andExpect(request().asyncStarted())
+			.andReturn();
+		result.getAsyncResult(5000);
+
+		assertThat(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).contains("event:error", "\"status\":502",
+				"Probá de nuevo");
+	}
+
+	@Test
+	void streamValidaAntesDeAbrirElStream() throws Exception {
+		mockMvc
+			.perform(post("/api/chat/messages/stream").contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_PROBLEM_JSON)
+				.content("{\"text\":\"\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.detail").isNotEmpty());
+
+		mockMvc
+			.perform(multipart("/api/chat/messages/stream")
+				.file(new MockMultipartFile("files", "lista.txt", "text/plain", "tomates".getBytes()))
+				.accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(status().isUnsupportedMediaType());
+		verify(aiClient, never()).suggest(any(), any());
 	}
 
 }

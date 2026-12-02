@@ -1,6 +1,6 @@
 # Rejunte_Bot
 
-Backend de un chat web con IA: mandale los ingredientes que tenés (por texto, foto, video o audio) y te dice qué cocinar. Hecho con Java y Spring Boot.
+Backend de un chat web de bienestar con IA: mandale los ingredientes que tenés (por texto, foto, video o audio) y te propone recetas saludables. Hecho con Java y Spring Boot.
 
 ## Arquitectura
 
@@ -15,6 +15,7 @@ Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaIns
 - **MediaInspector**: detecta el tipo real de cada archivo por sus primeros bytes (no confía en el Content-Type del navegador) y rechaza lo que el modelo no soporta.
 - **ConversationStore**: guarda los últimos mensajes de cada conversación en memoria, para que se pueda pedir "algo sin horno" después de mandar la foto. Se pierde al reiniciar. Los archivos no se vuelven a mandar: queda lo que la IA detectó en ellos.
 - **RecipeAIClient**: interfaz para pedirle recetas a la IA. **NemotronRecipeClient** la implementa con [Nemotron 3 Nano Omni](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning) por la API de NVIDIA (compatible con la de OpenAI): los archivos viajan como data URIs en base64 (`image_url`, `video_url`, `audio_url`) y el modelo responde un JSON que validamos con **RecipeSuggestionParser**.
+- **RecipePrompt**: las instrucciones del modelo. La regla principal es que **todas las recetas sean saludables**: alimentos frescos o poco procesados, verdura en las comidas, horno, plancha o vapor en vez de fritura, y poca sal y azúcar. Si el usuario pide algo frito o muy dulce, recibe una versión saludable. El tono es de bienestar: sin culpa, sin hablar de calorías ni de bajar de peso y sin consejos médicos (si menciona una enfermedad, se le recomienda consultar a un profesional). Como el modelo no siempre respeta todo, algunas reglas se aplican además en el código: por ejemplo, el parser saca sal, pimienta, aceite y agua de los ingredientes faltantes.
 
 ## API
 
@@ -59,6 +60,17 @@ Para mensajes solo de texto: `{"conversationId": "...", "text": "tengo arroz, hu
 ```
 
 Si la IA no reconoce ingredientes, `recipes` viene vacío y `message` explica qué mandar.
+
+### `POST /api/chat/messages/stream`
+
+Acepta lo mismo que `/api/chat/messages` (multipart o JSON), pero responde [Server-Sent Events](https://developer.mozilla.org/es/docs/Web/API/Server-sent_events) para mostrar el progreso. Es el que usa el chat. Manda eventos `progress` (`{"stage": "analyzing", "message": "Mirando tu foto…"}`) mientras la IA trabaja y termina con un `result` (la misma respuesta de arriba) o un `error` (Problem Details). Los errores de validación (400, 413, 415) se responden antes de abrir el stream, como en el otro endpoint.
+
+```bash
+curl -N -H "Content-Type: application/json" -d '{"text":"tengo arroz y atún"}' \
+  http://localhost:8080/api/chat/messages/stream
+```
+
+Por dentro, el backend le pide la respuesta en streaming a NVIDIA y deduce las etapas del JSON que el modelo va escribiendo (primero los ingredientes, después cada receta). Mientras tanto manda cada 15 s un comentario `: ping` (heartbeat, configurable con `chat.heartbeat-interval`) para que los proxies no corten la conexión cuando el modelo tarda, por ejemplo analizando un video. Si el cliente cierra la conexión, se corta el pedido a la IA.
 
 ### `DELETE /api/chat/conversations/{conversationId}`
 

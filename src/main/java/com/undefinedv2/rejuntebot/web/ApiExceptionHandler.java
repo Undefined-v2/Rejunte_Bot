@@ -19,6 +19,24 @@ public class ApiExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+	/**
+	 * El mismo error que devolvería un endpoint común, para mandarlo como evento cuando la
+	 * respuesta es un stream y ya no se puede cambiar el código HTTP.
+	 */
+	public ProblemDetail problemFor(Throwable ex) {
+		return switch (ex) {
+			case InvalidChatRequestException e -> invalidRequest(e);
+			case UnsupportedMediaException e -> unsupportedMedia(e);
+			case AiNotConfiguredException e -> notConfigured(e);
+			case AiProviderException e -> aiFailed(e);
+			default -> {
+				log.error("Error inesperado respondiendo el chat", ex);
+				yield ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
+						"Ocurrió un error inesperado. Probá de nuevo.");
+			}
+		};
+	}
+
 	@ExceptionHandler(InvalidChatRequestException.class)
 	ProblemDetail invalidRequest(InvalidChatRequestException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
