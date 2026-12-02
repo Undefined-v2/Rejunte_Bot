@@ -6,18 +6,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.undefinedv2.rejuntebot.busqueda.BuscadorRecetas;
 import com.undefinedv2.rejuntebot.media.MediaAttachment;
 import com.undefinedv2.rejuntebot.media.MediaInspector;
 import com.undefinedv2.rejuntebot.media.MediaKind;
+import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
 import com.undefinedv2.rejuntebot.recipe.RecipeRequest;
 import com.undefinedv2.rejuntebot.recipe.Reply;
+import com.undefinedv2.rejuntebot.recipe.ReplyKind;
 import com.undefinedv2.rejuntebot.recipe.ReplyPolicy;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -25,6 +30,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @EnableConfigurationProperties(ChatProperties.class)
 public class ChatService {
+
+	private static final Logger log = LoggerFactory.getLogger(ChatService.class);
+
+	/** Cuántas recetas de la web se muestran como máximo. */
+	static final int MAX_WEB_RECIPES = 5;
 
 	private final RecipeAIClient aiClient;
 
@@ -38,14 +48,18 @@ public class ChatService {
 
 	private final ReplyPolicy replyPolicy;
 
+	private final BuscadorRecetas buscadorRecetas;
+
 	public ChatService(RecipeAIClient aiClient, MediaInspector mediaInspector, ConversationStore conversationStore,
-			ChatProperties properties, JsonMapper jsonMapper, ReplyPolicy replyPolicy) {
+			ChatProperties properties, JsonMapper jsonMapper, ReplyPolicy replyPolicy,
+			BuscadorRecetas buscadorRecetas) {
 		this.aiClient = aiClient;
 		this.mediaInspector = mediaInspector;
 		this.conversationStore = conversationStore;
 		this.properties = properties;
 		this.jsonMapper = jsonMapper;
 		this.replyPolicy = replyPolicy;
+		this.buscadorRecetas = buscadorRecetas;
 	}
 
 	public ChatResponse send(String conversationId, String text, List<MultipartFile> files) {
@@ -82,7 +96,8 @@ public class ChatService {
 
 	/**
 	 * Le pide la respuesta a la IA, le aplica las reglas del dominio y guarda el intercambio en el
-	 * historial.
+	 * historial. Si la respuesta trae Recetas, suma recetas reales de la web con los mismos
+	 * Ingredientes; esas no se guardan en el historial.
 	 */
 	public ChatResponse answer(PreparedMessage message, ProgressListener listener) {
 		List<ConversationTurn> history = conversationStore.history(message.conversationId());
@@ -103,7 +118,30 @@ public class ChatService {
 		conversationStore.append(message.conversationId(),
 				new ConversationTurn(ConversationTurn.Role.USER, describeUserTurn(message.text(), message.media())),
 				new ConversationTurn(ConversationTurn.Role.ASSISTANT, jsonMapper.writeValueAsString(reply)));
-		return ChatResponse.of(message.conversationId(), reply);
+		return ChatResponse.of(message.conversationId(), reply, searchWebRecipes(reply, listener));
+	}
+
+	/**
+	 * Busca recetas en la web, solo en una respuesta con Recetas. Si el buscador falla o no está
+	 * configurado, devuelve una lista vacía: el chat nunca falla por la búsqueda.
+	 */
+	private List<WebRecipe> searchWebRecipes(Reply reply, ProgressListener listener) {
+		if (reply.kind() != ReplyKind.RECIPES || reply.ingredients().isEmpty()) {
+			return List.of();
+		}
+		// Fuera del try: si el cliente se fue, la excepción del listener tiene que cortar todo.
+		listener.onProgress(new ChatProgress(ChatProgress.SEARCHING, "Buscando recetas en la web…"));
+		try {
+			return buscadorRecetas.buscar(reply.ingredients(), reply.uncertainIngredients())
+				.stream()
+				.limit(MAX_WEB_RECIPES)
+				.map(r -> new WebRecipe(r.titulo(), r.url()))
+				.toList();
+		}
+		catch (RuntimeException ex) {
+			log.warn("No se pudieron buscar recetas en la web: {}", ex.getMessage());
+			return List.of();
+		}
 	}
 
 	public record PreparedMessage(UUID conversationId, String text, List<MediaAttachment> media) {

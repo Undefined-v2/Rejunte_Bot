@@ -14,7 +14,8 @@ Backend de un chat web de bienestar con IA: mandale los ingredientes que tenés 
 Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaInspector (valida los archivos)
                                                     ├─▶ ConversationStore (historial en memoria)
                                                     ├─▶ RecipeAIClient ─▶ NemotronRecipeClient ─▶ API de NVIDIA
-                                                    └─▶ ReplyPolicy (reglas del dominio sobre la respuesta)
+                                                    ├─▶ ReplyPolicy (reglas del dominio sobre la respuesta)
+                                                    └─▶ BuscadorRecetas ─▶ TavilyBuscadorRecetas ─▶ API de Tavily
 ```
 
 - **ChatController** (`/api/chat`): recibe los mensajes del frontend. **ChatStreamer** responde por Server-Sent Events con el progreso y un heartbeat.
@@ -23,6 +24,7 @@ Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaIns
 - **ConversationStore**: guarda en memoria los últimos mensajes de cada Conversación. Se pierde al reiniciar.
 - **NemotronRecipeClient**: le pide la respuesta a [Nemotron 3 Nano Omni](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning) por la API de NVIDIA, en streaming, con los archivos como data URIs en base64. Las instrucciones están en **RecipePrompt** y **ReplyParser** valida el JSON que devuelve.
 - **Reply**: la respuesta de dominio. Su tipo (con Recetas, Consulta o Guía) se deduce del contenido, no de lo que diga el modelo.
+- **TavilyBuscadorRecetas** (`busqueda/`, con [Tavily](https://tavily.com)): cuando la respuesta trae Recetas, busca recetas reales en la web con los mismos Ingredientes y se devuelven hasta 5 en `webRecipes` (título y URL). Si Tavily falla o falta `SEARCH_API_KEY`, `webRecipes` viene vacío y el chat sigue andando. No se guardan en el historial.
 
 ### Reglas que se aplican en el código
 
@@ -36,9 +38,8 @@ El modelo es chico y no siempre sigue el prompt (ver [ADR 0001](docs/adr/0001-ne
 
 ### En pausa
 
-Estas piezas están en el código y tienen tests, pero todavía no están conectadas al chat:
+Esta pieza está en el código y tiene tests, pero todavía no está conectada al chat:
 
-- **Búsqueda de recetas en la web** (`busqueda/`, con [Tavily](https://tavily.com)): buscar recetas reales con su URL a partir de los Ingredientes.
 - **Categorías de recetas** (`recetas/RecipeCategory`, `RecetasPrompt`): clasificar las Recetas por categoría. Cuando se ponga en marcha, la categoría entra al [glosario](GLOSSARY.md).
 
 ## Requisitos
