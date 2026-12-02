@@ -45,4 +45,10 @@ class RecipePromptTests {
 				"mencionando brevemente eso que te pidió");
 	}
 
+	@Test
+	void elPromptPideBalanceDelPlatoYSugerenciaDeAcompanamiento() {
+		assertThat(RecipePrompt.SYSTEM).contains("# Balance del plato", "\"plateBalance\"", "\"veggiesAndFiber\"",
+				"\"protein\"", "\"carbs\"", "\"healthyFats\"", "\"pairingTip\"");
+	}
+
 }

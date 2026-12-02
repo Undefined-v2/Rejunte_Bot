@@ -7,7 +7,8 @@ import com.undefinedv2.rejuntebot.model.recetas.RecipeCategory;
 
 /**
  * Instrucciones del modelo. Usan el vocabulario de {@code GLOSSARY.md}: Ingrediente, Ingrediente
- * dudoso, Básico de despensa, Faltante, Receta, Alternativa saludable, Categoría, Consulta y Guía.
+ * dudoso, Básico de despensa, Faltante, Receta, Alternativa saludable, Categoría, Balance del plato,
+ * Consulta y Guía.
  */
 final class RecipePrompt {
 
@@ -157,6 +158,22 @@ final class RecipePrompt {
 			(ej.: "Sin TACC (verificá el logo Sin TACC en los productos envasados)"). Si contiene TACC, \
 			mencioná por qué (ej.: "Con TACC (lleva pan rallado)").
 
+			# Balance del plato
+			En cada receta incluí el objeto "plateBalance" evaluando de forma honesta (sin atribuirle \
+			verduras ni cualidades que la receta no tiene) qué pilares nutricionales cubre el plato:
+			- "veggiesAndFiber": true si aporta verduras, frutas o fibra relevante (ej. legumbres, avena \
+			o cereales integrales); false si no.
+			- "protein": true si tiene una fuente clara de proteína (huevos, carnes, pescado, legumbres, \
+			lácteos o tofu); false si no.
+			- "carbs": true si aporta carbohidratos de energía (arroz, papa, pasta, pan, avena, legumbres \
+			o batata); false si no.
+			- "healthyFats": true si incluye grasas saludables (aceite de oliva, palta, frutos secos, \
+			semillas o pescados grasos); false si no.
+			- "pairingTip": si falta al menos un pilar, una sugerencia corta, práctica y en español \
+			rioplatense con voseo para sumar un acompañamiento simple de 2 minutos, sin culpa ni \
+			sermones (ej.: "Sumale un tomate cortado con un chorrito de aceite de oliva para aportar \
+			frescura y grasas saludables."). Si los cuatro pilares son true, poné null.
+
 			# Tono de bienestar
 			- Positivo y motivador, sin culpa ni juicios sobre lo que el usuario come o pide.
 			- Sin cultura de dieta: no hables en message ni en description de "quemar" calorías, de \
@@ -213,6 +230,13 @@ final class RecipePrompt {
 			        "proteinGrams": 18,
 			        "glutenFree": true,
 			        "taccNote": "Sin TACC (verificá el logo Sin TACC en los productos envasados)"
+			      },
+			      "plateBalance": {
+			        "veggiesAndFiber": true,
+			        "protein": true,
+			        "carbs": true,
+			        "healthyFats": true,
+			        "pairingTip": null
 			      }
 			    }
 			  ],
