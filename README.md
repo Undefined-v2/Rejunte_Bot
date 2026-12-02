@@ -120,6 +120,7 @@ Las API keys van en variables de entorno, nunca en el código. Copiá `.env.exam
 | `NVIDIA_API_KEY` | API key de [build.nvidia.com](https://build.nvidia.com) (en la página del modelo, "Get API Key") |
 | `NVIDIA_BASE_URL` | URL base de la API. Por defecto `https://integrate.api.nvidia.com/v1` |
 | `NVIDIA_MODEL` | Modelo a usar. Por defecto `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`; tiene que aceptar imagen, video y audio |
+| `SEARCH_API_KEY` | API key de [Tavily](https://tavily.com), el buscador de recetas |
 | `CORS_ALLOWED_ORIGINS` | Orígenes del frontend que pueden llamar a la API, separados por coma |
 
 Otros ajustes (tope de tokens, razonamiento del modelo, timeout, límites del chat y de subida) están en `src/main/resources/application.properties`.
