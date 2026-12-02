@@ -57,8 +57,8 @@ interface Recipe {
   timeMinutes: number | null;
   difficulty: string | null;       // texto libre, normalmente "fácil" | "media" | "difícil"
   servings: number | null;
-  usedIngredients: string[];       // Ingredientes y Básicos de despensa que usa, con cantidades
-  missingIngredients: string[];    // Faltantes (puede venir vacío)
+  usedIngredients: string[];       // Ingredientes y Básicos de despensa que usa, con cantidades (si pidió un plato sin nombrar ingredientes, trae todos los ingredientes que va a necesitar)
+  missingIngredients: string[];    // Faltantes (puede venir vacío; siempre viene vacío si el usuario no mencionó ingredientes)
   steps: string[];                 // nunca vacío
   healthyAlternative: boolean;     // true si es la Alternativa saludable de un pedido explícito
   category: "HEALTHY" | "TASTY" | "MUNCHIES" | "QUICK"; // Categoría (ver abajo); siempre viene
@@ -79,7 +79,7 @@ interface NutritionInfo {
 
 | `kind` | Qué es | `ingredients` | `uncertainIngredients` | `recipes` | `webRecipes` |
 |---|---|---|---|---|---|
-| `recipes` | Respuesta con Recetas | Los que tiene | vacío | 1 o más | 0 a 5 |
+| `recipes` | Respuesta con Recetas | Los que tiene (o vacío si pidió un plato sin nombrar ingredientes) | vacío | 1 o más | 0 a 5 |
 | `question` | **Consulta**: hay Ingredientes dudosos (en una foto, video o audio) y antes de armar Recetas se le pregunta al usuario si son eso. `message` trae la pregunta | Los seguros (puede venir vacío) | 1 o más | vacío | vacío |
 | `guide` | **Guía**: no hay ningún Ingrediente (por ejemplo "hola" o "algo rápido con lo que hay en la heladera") o el mensaje no tiene que ver con cocinar. `message` explica cómo seguir | vacío | vacío | vacío | vacío |
 

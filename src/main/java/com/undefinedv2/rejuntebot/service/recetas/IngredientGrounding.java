@@ -57,6 +57,15 @@ public class IngredientGrounding {
 	 * Ingredientes (y dudosos) que ya aparecían en respuestas anteriores (por ejemplo, de una foto)
 	 */
 	public Reply apply(String knownText, Reply suggestion) {
+		return apply(knownText, suggestion, false);
+	}
+
+	/**
+	 * Igual que {@link #apply(String, Reply)}, pero si el usuario pidió un plato concreto sin
+	 * mencionar ingredientes ({@code explicitRequest}) y el modelo respondió con Recetas y sin
+	 * inventar Ingredientes, conserva esas Recetas en vez de reemplazarlas por una Guía.
+	 */
+	public Reply apply(String knownText, Reply suggestion, boolean explicitRequest) {
 		List<String> sourceWords = words(knownText).stream()
 			.filter(w -> w.length() >= 3 && !COMMON_WORDS.contains(w))
 			.toList();
@@ -67,6 +76,9 @@ public class IngredientGrounding {
 			.toList();
 
 		if (grounded.isEmpty()) {
+			if (explicitRequest && suggestion.ingredients().isEmpty() && !suggestion.recipes().isEmpty()) {
+				return suggestion;
+			}
 			return Reply.guide(guidanceMessage(suggestion));
 		}
 		return suggestion.withIngredients(grounded);

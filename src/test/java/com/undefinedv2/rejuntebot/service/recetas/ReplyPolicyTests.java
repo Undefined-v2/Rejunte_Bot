@@ -136,4 +136,34 @@ class ReplyPolicyTests {
 			.containsExactly(false, true);
 	}
 
+	@Test
+	void pedirRecetaSinIngredientesMueveTodoAUsedYDejaMissingVacio() {
+		Recipe pizza = new Recipe("Pizza casera", "Clásica al molde", 60, "fácil", 4,
+				List.of("300 ml de agua", "1 cucharadita de sal"),
+				List.of("500 g de harina", "25 g de levadura", "200 g de salsa de tomate", "300 g de muzzarella"),
+				List.of("Amasar", "Hornear"), false, null, null);
+		Reply reply = new Reply(List.of(), List.of(), List.of(pizza),
+				"¡Dale! Para hacer pizza casera vas a necesitar harina, levadura, agua, salsa de tomate y muzzarella.");
+
+		Reply result = policy.apply(reply, "dame una receta para hacer pizza", false, List.of());
+
+		assertThat(result.kind()).isEqualTo(ReplyKind.RECIPES);
+		assertThat(result.ingredients()).isEmpty();
+		Recipe recipe = result.recipes().getFirst();
+		assertThat(recipe.usedIngredients()).containsExactly("300 ml de agua", "1 cucharadita de sal",
+				"500 g de harina", "25 g de levadura", "200 g de salsa de tomate", "300 g de muzzarella");
+		assertThat(recipe.missingIngredients()).isEmpty();
+	}
+
+	@Test
+	void pedidoVagoConIngredientesInventadosSigueSiendoGuia() {
+		Reply reply = new Reply(List.of("huevo", "tomate"), List.of(), List.of(recipe(List.of())), "¡Te armé algo!");
+
+		Reply result = policy.apply(reply, "quiero algo rápido con lo que hay en la heladera", false, List.of());
+
+		assertThat(result.kind()).isEqualTo(ReplyKind.GUIDE);
+		assertThat(result.recipes()).isEmpty();
+		assertThat(result.ingredients()).isEmpty();
+	}
+
 }

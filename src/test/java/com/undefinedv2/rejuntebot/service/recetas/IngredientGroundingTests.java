@@ -61,4 +61,12 @@ class IngredientGroundingTests {
 		assertThat(result.recipes()).hasSize(1);
 	}
 
+	@Test
+	void pedidoExplicitoSinIngredientesConservaLasRecetas() {
+		Reply result = grounding.apply("dame una receta para hacer pizza", suggestion(List.of()), true);
+
+		assertThat(result.ingredients()).isEmpty();
+		assertThat(result.recipes()).hasSize(1);
+	}
+
 }

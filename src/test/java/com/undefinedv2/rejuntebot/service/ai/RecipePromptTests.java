@@ -34,4 +34,9 @@ class RecipePromptTests {
 				"\"glutenFree\"", "\"taccNote\"", "TACC");
 	}
 
+	@Test
+	void elPromptIndicaComoResponderCuandoPidenPlatoSinIngredientes() {
+		assertThat(RecipePrompt.SYSTEM).contains("vas a necesitar", "missingIngredients vacío");
+	}
+
 }
