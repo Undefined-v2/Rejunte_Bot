@@ -26,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.undefinedv2.rejuntebot.ai.AiBusyException;
 import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.busqueda.BuscadorRecetas;
@@ -267,6 +268,24 @@ class ChatControllerTests {
 		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"tomates\"}"))
 			.andExpect(status().isBadGateway())
 			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Probá de nuevo")));
+	}
+
+	@Test
+	void iaSaturadaDa503() throws Exception {
+		when(aiClient.suggest(any(), any())).thenThrow(new AiBusyException("429"));
+
+		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"tomates\"}"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("muchos pedidos")));
+
+		MvcResult result = mockMvc
+			.perform(post("/api/chat/messages/stream").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"text\":\"tomates\"}"))
+			.andExpect(request().asyncStarted())
+			.andReturn();
+		result.getAsyncResult(5000);
+		assertThat(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+			.contains("event:error", "\"status\":503", "muchos pedidos");
 	}
 
 	@Test

@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
+import com.undefinedv2.rejuntebot.ai.AiBusyException;
 import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.chat.InvalidChatRequestException;
@@ -28,6 +29,7 @@ public class ApiExceptionHandler {
 			case InvalidChatRequestException e -> invalidRequest(e);
 			case UnsupportedMediaException e -> unsupportedMedia(e);
 			case AiNotConfiguredException e -> notConfigured(e);
+			case AiBusyException e -> aiBusy(e);
 			case AiProviderException e -> aiFailed(e);
 			default -> {
 				log.error("Error inesperado respondiendo el chat", ex);
@@ -58,6 +60,13 @@ public class ApiExceptionHandler {
 		log.error(ex.getMessage());
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
 				"El servicio de recetas no está configurado.");
+	}
+
+	@ExceptionHandler(AiBusyException.class)
+	ProblemDetail aiBusy(AiBusyException ex) {
+		log.warn("La IA está saturada: {}", ex.getMessage());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"La IA está recibiendo muchos pedidos. Esperá un minuto y probá de nuevo.");
 	}
 
 	@ExceptionHandler(AiProviderException.class)
