@@ -39,4 +39,10 @@ class RecipePromptTests {
 		assertThat(RecipePrompt.SYSTEM).contains("vas a necesitar", "missingIngredients vacío");
 	}
 
+	@Test
+	void elPromptIndicaResponderConNaturalidadEnTemasFueraDeCocina() {
+		assertThat(RecipePrompt.SYSTEM).contains("fuera del tema de la cocina", "NO respondas con un saludo genérico",
+				"mencionando brevemente eso que te pidió");
+	}
+
 }
