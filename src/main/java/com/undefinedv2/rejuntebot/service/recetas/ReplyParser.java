@@ -2,7 +2,11 @@ package com.undefinedv2.rejuntebot.service.recetas;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -20,6 +24,20 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class ReplyParser {
+
+	private static final Logger log = LoggerFactory.getLogger(ReplyParser.class);
+
+	/** Un número o una palabra de cantidad: "2 huevos", "media taza", "una pizca", "sal a gusto". */
+	private static final Pattern QUANTITY = Pattern.compile("\\d|½|¼|\\b(una?|medio|media|pizca|a gusto)\\b",
+			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+	/** Una cantidad con números al principio: "4 ", "200 g de ", "1 cucharadita de ", "1/2 taza de ". */
+	private static final Pattern LEADING_QUANTITY = Pattern.compile(
+			"^(\\d+([.,/]\\d+)?|½|¼)(\\s+|(?=(g|gr|grs|kg|ml|cc|l)\\b))"
+					+ "((g|gr|grs|gramos?|kg|kilos?|ml|cc|l|litros?|cucharadas?|cucharaditas?"
+					+ "|tazas?|pizcas?|unidad(es)?|paquetes?|latas?|dientes?|chorritos?|planchas?|fetas?)\\b\\.?\\s*)?"
+					+ "(de\\s+)?",
+			Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
 	private final JsonMapper jsonMapper;
 
@@ -51,9 +69,14 @@ public class ReplyParser {
 			if (recipe.name() == null || recipe.name().isBlank() || recipe.steps().isEmpty()) {
 				throw new AiProviderException("La IA devolvió una receta sin nombre o sin pasos.");
 			}
+			if (!hasQuantities(recipe)) {
+				// No se rechaza (la receta sirve igual), pero conviene saber cuánto pasa.
+				log.warn("La IA devolvió la receta \"{}\" sin cantidades: {}", recipe.name(), recipe.usedIngredients());
+			}
 		}
 		String message = output.message() == null ? "" : output.message().strip();
-		List<String> uncertain = output.uncertainIngredients() == null ? List.of() : output.uncertainIngredients();
+		List<String> ingredients = withoutQuantities(output.ingredients());
+		List<String> uncertain = withoutQuantities(output.uncertainIngredients());
 		// Si el modelo manda algo que no es texto, se ignora: no vale la pena perder la respuesta por eso.
 		String webSearchQuery = output.webSearchQuery() instanceof String query ? query : null;
 
@@ -63,7 +86,7 @@ public class ReplyParser {
 			if (!recipes.isEmpty() || message.isEmpty()) {
 				message = questionMessage(uncertain);
 			}
-			return new Parsed(new Reply(output.ingredients(), uncertain, List.of(), message), false);
+			return new Parsed(new Reply(ingredients, uncertain, List.of(), message), false);
 		}
 		if (recipes.isEmpty() && message.isEmpty()) {
 			throw new AiProviderException("La IA no devolvió recetas ni un mensaje.");
@@ -75,7 +98,33 @@ public class ReplyParser {
 		recipes = onlyValidAlternatives(recipes);
 		boolean alternativeMissing = Boolean.TRUE.equals(output.explicitRequest()) && !recipes.isEmpty()
 				&& recipes.stream().noneMatch(Recipe::healthyAlternative);
-		return new Parsed(new Reply(output.ingredients(), List.of(), recipes, message, webSearchQuery), alternativeMissing);
+		return new Parsed(new Reply(ingredients, List.of(), recipes, message, webSearchQuery), alternativeMissing);
+	}
+
+	/**
+	 * Los Ingredientes son lo que el usuario tiene, sin cantidades: el modelo a veces copia las de la
+	 * receta ("4 huevos", "200 g de harina") y el usuario nunca dijo cuánto tiene. Se saca solo una
+	 * cantidad con números; "medio limón" queda igual, porque puede ser lo que escribió el usuario.
+	 */
+	static List<String> withoutQuantities(List<String> names) {
+		if (names == null) {
+			return List.of();
+		}
+		return names.stream().filter(Objects::nonNull).map(name -> {
+			String stripped = LEADING_QUANTITY.matcher(name.strip()).replaceFirst("").strip();
+			return stripped.isEmpty() ? name.strip() : stripped;
+		}).toList();
+	}
+
+	/** Si al menos la mitad de los ingredientes de la receta dicen cuánto llevan. */
+	static boolean hasQuantities(Recipe recipe) {
+		List<String> items = new ArrayList<>(recipe.usedIngredients());
+		items.addAll(recipe.missingIngredients());
+		if (items.isEmpty()) {
+			return true;
+		}
+		long withQuantity = items.stream().filter(item -> QUANTITY.matcher(item).find()).count();
+		return withQuantity * 2 >= items.size();
 	}
 
 	/**

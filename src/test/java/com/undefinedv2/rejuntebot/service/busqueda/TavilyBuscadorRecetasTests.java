@@ -181,6 +181,23 @@ class TavilyBuscadorRecetasTests {
 	}
 
 	@Test
+	void descartaBusquedasVideosYRedesSociales() {
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://cocinerosargentinos.com/pasteleria/rolls-de-canela-1"))
+			.isTrue();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://www.paulinacocina.net/arroz-con-atun/42189")).isTrue();
+		// Un plato que se llama "buscar" en el slug no es una página de búsqueda.
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://sitio.com/recetas/buscarla-es-facil")).isTrue();
+
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://cookpad.com/ar/buscar/torta%20esponjosa")).isFalse();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://sitio.com/search?q=torta")).isFalse();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://www.youtube.com/watch?v=PxlXSXBUxIE")).isFalse();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://youtu.be/PxlXSXBUxIE")).isFalse();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://m.facebook.com/groups/recetas/posts/1")).isFalse();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://ar.pinterest.com/pin/123")).isFalse();
+		assertThat(TavilyBuscadorRecetas.esRecetaParaLeer("https://sitio.com/una url con espacios")).isFalse();
+	}
+
+	@Test
 	void normalizaLasUrlsParaDetectarRepetidos() {
 		assertThat(TavilyBuscadorRecetas.normalizarUrl("https://Sitio.com/receta/#paso-2"))
 			.isEqualTo(TavilyBuscadorRecetas.normalizarUrl("https://sitio.com/receta"));

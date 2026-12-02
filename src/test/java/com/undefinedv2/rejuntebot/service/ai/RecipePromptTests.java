@@ -23,6 +23,12 @@ class RecipePromptTests {
 	}
 
 	@Test
+	void elPromptPideCantidadesVoseoYBuscarLaPrimeraReceta() {
+		assertThat(RecipePrompt.SYSTEM).contains("# Cantidades", "\"200 g de harina\"", "dividilo", "por \"servings\"",
+				"voseo", "panqueques", "Buscá la PRIMERA receta");
+	}
+
+	@Test
 	void elPromptPideInformacionNutricionalYTacc() {
 		assertThat(RecipePrompt.SYSTEM).contains("\"nutrition\"", "\"calories\"", "\"carbsGrams\"", "\"proteinGrams\"",
 				"\"glutenFree\"", "\"taccNote\"", "TACC");
