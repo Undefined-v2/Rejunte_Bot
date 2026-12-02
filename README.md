@@ -14,7 +14,8 @@ Backend de un chat web de bienestar con IA: mandale los ingredientes que tenés 
 Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaInspector (valida los archivos)
                                                     ├─▶ ConversationStore (historial en memoria)
                                                     ├─▶ RecipeAIClient ─▶ NemotronRecipeClient ─▶ API de NVIDIA
-                                                    └─▶ ReplyPolicy (reglas del dominio sobre la respuesta)
+                                                    ├─▶ ReplyPolicy (reglas del dominio sobre la respuesta)
+                                                    └─▶ BuscadorRecetas ─▶ TavilyBuscadorRecetas ─▶ API de Tavily
 ```
 
 - **ChatController** (`/api/chat`): recibe los mensajes del frontend. **ChatStreamer** responde por Server-Sent Events con el progreso y un heartbeat.
@@ -24,6 +25,7 @@ Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaIns
 - **NemotronRecipeClient**: le pide la respuesta a [Nemotron 3 Nano Omni](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning) por la API de NVIDIA, en streaming, con los archivos como data URIs en base64. Las instrucciones están en **RecipePrompt** y **ReplyParser** valida el JSON que devuelve.
 - **Reply**: la respuesta de dominio. Su tipo (con Recetas, Consulta o Guía) se deduce del contenido, no de lo que diga el modelo.
 - **Categoría** (`recetas/RecipeCategory`): cada Receta trae `category` (`HEALTHY`, `TASTY`, `MUNCHIES` o `QUICK`) y `categoryLabel` para mostrar. La elige el modelo con las descripciones de `RecipeCategory`; solo describe la Receta y no cambia cuáles se proponen. Si no manda una válida, se deduce del tiempo: 20 minutos o menos es `QUICK`, si no `HEALTHY`.
+- **TavilyBuscadorRecetas** (`busqueda/`, con [Tavily](https://tavily.com)): cuando la respuesta trae Recetas, busca recetas reales en la web con los mismos Ingredientes y se devuelven hasta 5 en `webRecipes` (título y URL). Si Tavily falla o falta `SEARCH_API_KEY`, `webRecipes` viene vacío y el chat sigue andando. No se guardan en el historial.
 
 ### Reglas que se aplican en el código
 
@@ -34,12 +36,6 @@ El modelo es chico y no siempre sigue el prompt (ver [ADR 0001](docs/adr/0001-ne
 - **Básicos de despensa** (`PantryBasics`): sal, pimienta, aceite y agua no son Faltantes, salvo que el usuario haya hablado de ellos ("no tengo aceite").
 - **Alternativa saludable** (`ReplyParser`, `ExplicitRequest`): solo existe si hubo un pedido explícito, y va después de la Receta pedida. Si el modelo no la agrega, se le pide una vez más.
 - **Sin Recetas mientras haya dudosos** (`Reply`, `ReplyParser`).
-
-### En pausa
-
-Esta pieza está en el código y tiene tests, pero todavía no está conectada al chat:
-
-- **Búsqueda de recetas en la web** (`busqueda/`, con [Tavily](https://tavily.com)): buscar recetas reales con su URL a partir de los Ingredientes.
 
 ## Requisitos
 

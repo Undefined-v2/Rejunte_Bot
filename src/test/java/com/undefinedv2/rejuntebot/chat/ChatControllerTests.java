@@ -26,7 +26,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.undefinedv2.rejuntebot.ai.AiNotConfiguredException;
 import com.undefinedv2.rejuntebot.ai.AiProviderException;
+import com.undefinedv2.rejuntebot.busqueda.BuscadorRecetas;
+import com.undefinedv2.rejuntebot.busqueda.ResultadoBusqueda;
 import com.undefinedv2.rejuntebot.media.MediaKind;
 import com.undefinedv2.rejuntebot.recetas.RecipeCategory;
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
@@ -58,6 +61,98 @@ class ChatControllerTests {
 
 	@MockitoBean
 	private RecipeAIClient aiClient;
+
+	@MockitoBean
+	private BuscadorRecetas buscadorRecetas;
+
+	@Test
+	void unaRespuestaConRecetasSumaRecetasDeLaWeb() throws Exception {
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
+		List<ResultadoBusqueda> resultados = new java.util.ArrayList<>();
+		for (int i = 1; i <= 7; i++) {
+			resultados.add(new ResultadoBusqueda("Receta " + i, "https://recetas.com/" + i, "fragmento"));
+		}
+		when(buscadorRecetas.buscar(any(), any())).thenReturn(resultados);
+
+		String body = mockMvc
+			.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("recipes"))
+			.andExpect(jsonPath("$.webRecipes.length()").value(ChatService.MAX_WEB_RECIPES))
+			.andExpect(jsonPath("$.webRecipes[0].title").value("Receta 1"))
+			.andExpect(jsonPath("$.webRecipes[0].url").value("https://recetas.com/1"))
+			.andExpect(jsonPath("$.webRecipes[0].fragmento").doesNotExist())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		verify(buscadorRecetas).buscar(List.of("huevos", "papas"), List.of());
+
+		// Las recetas de la web no quedan en el historial.
+		String conversationId = jsonMapper.readTree(body).get("conversationId").asString();
+		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"conversationId\":\"" + conversationId + "\",\"text\":\"otra con huevos y papas\"}"));
+		ArgumentCaptor<RecipeRequest> captor = ArgumentCaptor.forClass(RecipeRequest.class);
+		verify(aiClient, times(2)).suggest(captor.capture(), any());
+		assertThat(captor.getAllValues().get(1).history().get(1).content()).doesNotContain("recetas.com");
+	}
+
+	@Test
+	void siElBuscadorFallaLasRecetasDeLaWebVienenVacias() throws Exception {
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
+		when(buscadorRecetas.buscar(any(), any())).thenThrow(new AiProviderException("Tavily se cayó"));
+
+		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("recipes"))
+			.andExpect(jsonPath("$.recipes[0].name").value("Tortilla de papas"))
+			.andExpect(jsonPath("$.webRecipes").isEmpty());
+	}
+
+	@Test
+	void sinSearchApiKeyLasRecetasDeLaWebVienenVacias() throws Exception {
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
+		when(buscadorRecetas.buscar(any(), any()))
+			.thenThrow(new AiNotConfiguredException("Falta configurar SEARCH_API_KEY."));
+
+		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.webRecipes").isEmpty());
+	}
+
+	@Test
+	void enUnaConsultaOUnaGuiaNoSeBuscaEnLaWeb() throws Exception {
+		when(aiClient.suggest(any(), any()))
+			.thenReturn(new Reply(List.of("tomate"), List.of("queso"), List.of(), "¿Eso es queso?"));
+		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("question"))
+			.andExpect(jsonPath("$.webRecipes").isEmpty());
+
+		when(aiClient.suggest(any(), any())).thenReturn(Reply.guide("Contame qué tenés."));
+		mockMvc.perform(post("/api/chat/messages").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"hola\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.kind").value("guide"))
+			.andExpect(jsonPath("$.webRecipes").isEmpty());
+
+		verify(buscadorRecetas, never()).buscar(any(), any());
+	}
+
+	@Test
+	void streamAvisaQueEstaBuscandoEnLaWeb() throws Exception {
+		when(aiClient.suggest(any(), any())).thenReturn(SUGGESTION);
+		when(buscadorRecetas.buscar(any(), any()))
+			.thenReturn(List.of(new ResultadoBusqueda("Tortilla", "https://recetas.com/tortilla", "")));
+
+		MvcResult result = mockMvc
+			.perform(multipart("/api/chat/messages/stream").file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
+			.andExpect(request().asyncStarted())
+			.andReturn();
+		result.getAsyncResult(5000);
+
+		String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		assertThat(body).containsSubsequence("event:progress", "\"stage\":\"searching\"", "Buscando recetas en la web",
+				"event:result", "\"webRecipes\"", "https://recetas.com/tortilla");
+	}
 
 	@Test
 	void mensajeConImagenDevuelveRecetas() throws Exception {
