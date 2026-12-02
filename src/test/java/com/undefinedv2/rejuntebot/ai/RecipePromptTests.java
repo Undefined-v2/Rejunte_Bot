@@ -22,4 +22,10 @@ class RecipePromptTests {
 		assertThat(RecipePrompt.SYSTEM).contains("NO cambia qué recetas proponés");
 	}
 
+	@Test
+	void elPromptPideInformacionNutricionalYTacc() {
+		assertThat(RecipePrompt.SYSTEM).contains("\"nutrition\"", "\"calories\"", "\"carbsGrams\"", "\"proteinGrams\"",
+				"\"glutenFree\"", "\"taccNote\"", "TACC");
+	}
+
 }

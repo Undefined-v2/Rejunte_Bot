@@ -34,6 +34,7 @@ import com.undefinedv2.rejuntebot.media.MediaKind;
 import com.undefinedv2.rejuntebot.recetas.RecipeCategory;
 import com.undefinedv2.rejuntebot.recipe.ChatProgress;
 import com.undefinedv2.rejuntebot.recipe.ConversationTurn;
+import com.undefinedv2.rejuntebot.recipe.NutritionInfo;
 import com.undefinedv2.rejuntebot.recipe.ProgressListener;
 import com.undefinedv2.rejuntebot.recipe.Recipe;
 import com.undefinedv2.rejuntebot.recipe.RecipeAIClient;
@@ -50,7 +51,9 @@ class ChatControllerTests {
 
 	private static final Reply SUGGESTION = new Reply(List.of("huevos", "papas"), List.of(),
 			List.of(new Recipe("Tortilla de papas", "Clásica", 40, "media", 4, List.of("huevos", "papas"),
-					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false, RecipeCategory.TASTY)),
+					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false, RecipeCategory.TASTY,
+					new NutritionInfo(320, 28, 12, true,
+							"Sin TACC (verificá el logo Sin TACC en los productos envasados)"))),
 			"¡Mirá lo que podés hacer!");
 
 	@Autowired
@@ -172,6 +175,12 @@ class ChatControllerTests {
 			.andExpect(jsonPath("$.recipes[0].healthyAlternative").value(false))
 			.andExpect(jsonPath("$.recipes[0].category").value("TASTY"))
 			.andExpect(jsonPath("$.recipes[0].categoryLabel").value("Más rica pero menos sana"))
+			.andExpect(jsonPath("$.recipes[0].nutrition.calories").value(320))
+			.andExpect(jsonPath("$.recipes[0].nutrition.carbsGrams").value(28))
+			.andExpect(jsonPath("$.recipes[0].nutrition.proteinGrams").value(12))
+			.andExpect(jsonPath("$.recipes[0].nutrition.glutenFree").value(true))
+			.andExpect(jsonPath("$.recipes[0].nutrition.taccNote")
+				.value("Sin TACC (verificá el logo Sin TACC en los productos envasados)"))
 			.andExpect(jsonPath("$.recipes[0].missingIngredients[0]").value("cebolla"))
 			.andExpect(jsonPath("$.recipes[0].steps.length()").value(3));
 

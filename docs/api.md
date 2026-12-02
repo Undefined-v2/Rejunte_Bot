@@ -63,6 +63,15 @@ interface Recipe {
   healthyAlternative: boolean;     // true si es la Alternativa saludable de un pedido explícito
   category: "HEALTHY" | "TASTY" | "MUNCHIES" | "QUICK"; // Categoría (ver abajo); siempre viene
   categoryLabel: string;           // texto de la Categoría para mostrar, en español
+  nutrition: NutritionInfo | null; // información nutricional aproximada por porción y detalle sobre TACC
+}
+
+interface NutritionInfo {
+  calories: number | null;         // calorías aproximadas por porción (kcal)
+  carbsGrams: number | null;       // gramos aproximados de carbohidratos por porción
+  proteinGrams: number | null;     // gramos aproximados de proteína por porción
+  glutenFree: boolean | null;      // true si es sin TACC, false si contiene TACC
+  taccNote: string | null;         // comentario corto en español sobre si es con o sin TACC
 }
 ```
 
@@ -102,6 +111,10 @@ Cada Receta trae una Categoría que la describe, para mostrarla como etiqueta. N
 
 Siempre viene. Si el modelo no elige una válida, el backend pone `QUICK` si `timeMinutes` es 20 o menos, y si no `HEALTHY`. Conviene mostrar `categoryLabel` en vez de traducir `category`.
 
+### Información nutricional y TACC (`nutrition`)
+
+Cada Receta trae valores aproximados **por porción** (`calories`, `carbsGrams`, `proteinGrams`) y si es con o sin TACC (`glutenFree` y `taccNote`). Si el modelo no mandó ningún dato nutricional, `nutrition` viene `null`. Si mandó `glutenFree` pero omitió `taccNote`, el backend completa `"Sin TACC"` o `"Con TACC"`.
+
 ### Ejemplo
 
 ```json
@@ -123,7 +136,14 @@ Siempre viene. Si el modelo no elige una válida, el backend pone `QUICK` si `ti
       "steps": ["Batí los huevos", "..."],
       "healthyAlternative": false,
       "category": "TASTY",
-      "categoryLabel": "Más rica pero menos sana"
+      "categoryLabel": "Más rica pero menos sana",
+      "nutrition": {
+        "calories": 680,
+        "carbsGrams": 58,
+        "proteinGrams": 36,
+        "glutenFree": false,
+        "taccNote": "Con TACC (lleva pan rallado)"
+      }
     },
     {
       "name": "Milanesas al horno con papas al horno",
@@ -136,7 +156,14 @@ Siempre viene. Si el modelo no elige una válida, el backend pone `QUICK` si `ti
       "steps": ["Precalentá el horno a 200 °C", "..."],
       "healthyAlternative": true,
       "category": "HEALTHY",
-      "categoryLabel": "Saludable"
+      "categoryLabel": "Saludable",
+      "nutrition": {
+        "calories": 490,
+        "carbsGrams": 52,
+        "proteinGrams": 36,
+        "glutenFree": false,
+        "taccNote": "Con TACC (lleva pan rallado)"
+      }
     }
   ],
   "webRecipes": [

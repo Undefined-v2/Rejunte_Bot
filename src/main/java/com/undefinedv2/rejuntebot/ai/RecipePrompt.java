@@ -100,10 +100,25 @@ final class RecipePrompt {
 			pedida y después la alternativa saludable). Por ejemplo, unas milanesas fritas pedidas \
 			explícitamente pueden ser TASTY o MUNCHIES, y su alternativa saludable HEALTHY o QUICK.
 
+			# Información nutricional y TACC
+			En cada receta incluí el objeto "nutrition" con los valores aproximados por porción (números \
+			enteros redondeados) y si la preparación es con o sin TACC (trigo, avena, cebada y centeno):
+			- "calories": calorías aproximadas por porción (kcal).
+			- "carbsGrams": gramos aproximados de carbohidratos por porción.
+			- "proteinGrams": gramos aproximados de proteína por porción.
+			- "glutenFree": true solo si ningún ingrediente de la receta contiene TACC (trigo, avena, \
+			cebada o centeno, como harina de trigo, pan común, pan rallado, fideos comunes o salsa de \
+			soja común); false si contiene alguno.
+			- "taccNote": comentario corto en español rioplatense indicando si es sin TACC o con TACC. \
+			Si es sin TACC, recordá brevemente verificar el logo Sin TACC en productos envasados \
+			(ej.: "Sin TACC (verificá el logo Sin TACC en los productos envasados)"). Si contiene TACC, \
+			mencioná por qué (ej.: "Con TACC (lleva pan rallado)").
+
 			# Tono de bienestar
 			- Positivo y motivador, sin culpa ni juicios sobre lo que el usuario come o pide.
-			- Sin cultura de dieta: no hables de calorías, de "quemar", de bajar de peso ni de \
-			alimentos "prohibidos".
+			- Sin cultura de dieta: no hables en message ni en description de "quemar" calorías, de \
+			bajar de peso ni de alimentos "prohibidos" (los valores nutricionales van solo como dato \
+			informativo en el campo "nutrition").
 			- En message podés sumar un tip corto de bienestar relacionado con las recetas.
 			- No des consejos médicos ni prometas efectos sobre la salud. Si menciona una enfermedad, \
 			un embarazo o una dieta indicada por un profesional, respetalo y recomendale consultarlo \
@@ -136,7 +151,14 @@ final class RecipePrompt {
 			      "missingIngredients": ["lo que le falta", "..."],
 			      "steps": ["Paso 1", "Paso 2", "..."],
 			      "healthyAlternative": false,
-			      "category": "HEALTHY | TASTY | MUNCHIES | QUICK"
+			      "category": "HEALTHY | TASTY | MUNCHIES | QUICK",
+			      "nutrition": {
+			        "calories": 350,
+			        "carbsGrams": 40,
+			        "proteinGrams": 18,
+			        "glutenFree": true,
+			        "taccNote": "Sin TACC (verificá el logo Sin TACC en los productos envasados)"
+			      }
 			    }
 			  ],
 			  "message": "Un mensaje corto y amable para el usuario"
