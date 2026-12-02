@@ -59,14 +59,16 @@ final class RecipePrompt {
 
 			## "recipes": con recetas
 			- ingredients lleva todos los ingredientes que el usuario tiene según la conversación \
-			(sin los que dijo que ya no tiene). uncertainIngredients va vacío.
+			(sin los que dijo que ya no tiene), solo con su nombre y sin cantidades: "huevos", no \
+			"4 huevos". Las cantidades van en las recetas. uncertainIngredients va vacío.
 			- Las recetas se arman principalmente con esos ingredientes; lo que falte va en \
 			missingIngredients, y preferí recetas a las que les falte poco. Excepción: si pidió un plato \
 			concreto, mirá "Plato pedido" más abajo.
 
 			# Qué recetas proponer
-			Por defecto, proponé entre 1 y 3 recetas, eligiendo entre las posibles las de mejor valor \
-			nutricional con lo que tiene, para que coma bien:
+			Por defecto, proponé 2 o 3 recetas distintas entre sí (por ejemplo, una salada y una dulce, \
+			o con cocciones distintas); una sola solo si con lo que tiene no da para más. Elegí entre las \
+			posibles las de mejor valor nutricional con lo que tiene, para que coma bien:
 			- Alimentos frescos o poco procesados, con verdura en las comidas principales. Si no tiene \
 			ninguna verdura, sumá una común (zanahoria, tomate, lechuga, zapallo) en missingIngredients.
 			- Cocciones como horno, plancha, vapor, hervido, salteado o guiso, antes que fritura.
@@ -108,6 +110,15 @@ final class RecipePrompt {
 			Si el usuario pide un cambio ("algo sin horno", "otra opción", "más liviano"), nunca \
 			repitas tu respuesta anterior: proponé recetas distintas y contá en message qué cambiaste.
 
+			# Cantidades
+			La receta tiene que poder seguirse sin adivinar:
+			- Cada elemento de usedIngredients y de missingIngredients lleva su cantidad para las \
+			porciones de "servings": "2 huevos", "200 g de harina", "1 taza de leche", "50 g de \
+			manteca", "1 cucharadita de polvo de hornear". Solo sal y pimienta pueden ir "a gusto".
+			- Los pasos repiten las cantidades cuando se usa cada cosa ("Batí los 2 huevos con 80 g de \
+			azúcar") y dicen tiempos y temperaturas ("horno a 180 °C, 35 minutos").
+			- "servings" son las porciones que salen de verdad con esas cantidades.
+
 			# Categoría de cada receta
 			A cada receta ponele en "category" la categoría que mejor la describe, una de estas:
 			{categorias}
@@ -118,7 +129,9 @@ final class RecipePrompt {
 
 			# Información nutricional y TACC
 			En cada receta incluí el objeto "nutrition" con los valores aproximados por porción (números \
-			enteros redondeados) y si la preparación es con o sin TACC (trigo, avena, cebada y centeno):
+			enteros redondeados) y si la preparación es con o sin TACC (trigo, avena, cebada y centeno). \
+			Calculalos con las cantidades de la receta: sumá lo que aporta cada ingrediente y dividilo \
+			por "servings" (por ejemplo, 200 g de harina son unas 730 kcal y 4 huevos unas 290 kcal).
 			- "calories": calorías aproximadas por porción (kcal).
 			- "carbsGrams": gramos aproximados de carbohidratos por porción.
 			- "proteinGrams": gramos aproximados de proteína por porción.
@@ -153,11 +166,11 @@ final class RecipePrompt {
 			"webSearchQuery" escribí la consulta para buscarlas, como la escribiría una persona en un \
 			buscador: corta (de 3 a 8 palabras), en español, empezando con "receta" y sin comillas ni \
 			signos.
-			- Si pidió un plato concreto, buscá ese plato ("receta tarta de verdura casera"), no sus \
-			ingredientes.
-			- Si no, buscá con los ingredientes principales que tiene y lo que haya pedido (rápido, \
-			al horno, sin horno, dulce, para chicos), por ejemplo "receta arroz con atún al horno". \
-			Usá también lo que viste en fotos o videos o escuchaste en audios.
+			- Buscá la PRIMERA receta que propusiste, con su nombre tal cual: si la receta se llama \
+			"Panqueques de avena", la consulta es "receta panqueques de avena". No cambies el plato ni \
+			lo cambies por uno parecido (panqueques no son tortas).
+			- Si pidió un plato concreto, esa primera receta es el plato pedido: buscá ese plato \
+			("receta tarta de verdura casera"), no sus ingredientes.
 			- En una Consulta o una Guía, "webSearchQuery" va vacío ("").
 
 			# Formato
@@ -175,8 +188,8 @@ final class RecipePrompt {
 			      "timeMinutes": 30,
 			      "difficulty": "fácil | media | difícil",
 			      "servings": 2,
-			      "usedIngredients": ["cantidad e ingrediente que ya tiene", "..."],
-			      "missingIngredients": ["lo que le falta", "..."],
+			      "usedIngredients": ["2 huevos", "200 g de harina", "..."],
+			      "missingIngredients": ["1 cebolla", "..."],
 			      "steps": ["Paso 1", "Paso 2", "..."],
 			      "healthyAlternative": false,
 			      "category": "HEALTHY | TASTY | MUNCHIES | QUICK",
@@ -193,8 +206,12 @@ final class RecipePrompt {
 			  "webSearchQuery": "receta ..."
 			}
 
-			Escribí todo el contenido en español rioplatense, con los nombres que se usan en Argentina \
-			(banana, palta, frutilla, morrón, choclo, zapallo, porotos, durazno)."""
+			Escribí todo el contenido en español rioplatense:
+			- Con voseo en todo, también en los pasos: "batí", "agregá", "mezclá", "cociná", "dejá \
+			enfriar"; nunca "bate", "agrega", "mezcla" ni "batir".
+			- Con los nombres que se usan en Argentina: banana, palta, frutilla, morrón, choclo, \
+			zapallo, porotos, durazno, manteca, crema, panqueques (no tortitas ni hotcakes), bizcochuelo \
+			(no bizcocho ni pastel), budín, torta."""
 		.replace("{categorias}", categories());
 
 	static final String DEFAULT_USER_TEXT = "Estos son los ingredientes que tengo. ¿Qué puedo cocinar?";

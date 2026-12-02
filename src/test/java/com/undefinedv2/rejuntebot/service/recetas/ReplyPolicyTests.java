@@ -44,6 +44,19 @@ class ReplyPolicyTests {
 	}
 
 	@Test
+	void losBasicosConCantidadTampocoSonFaltantes() {
+		Reply reply = new Reply(List.of("zapallo"), List.of(),
+				List.of(recipe(List.of("1 cucharada de aceite", "2 cucharadas de aceite de oliva", "1/2 taza de agua",
+						"100 ml de agua", "media cucharadita de sal", "sal y pimienta a gusto", "200 g de harina",
+						"1 cebolla"))),
+				"ok");
+
+		Reply result = policy.apply(reply, "tengo zapallo", false, List.of());
+
+		assertThat(result.recipes().getFirst().missingIngredients()).containsExactly("200 g de harina", "1 cebolla");
+	}
+
+	@Test
 	void unBasicoDelQueHabloElUsuarioPuedeFaltar() {
 		Reply reply = new Reply(List.of("zapallo"), List.of(),
 				List.of(recipe(List.of("aceite de oliva", "sal"))), "ok");

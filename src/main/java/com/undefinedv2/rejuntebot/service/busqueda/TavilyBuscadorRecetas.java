@@ -1,5 +1,6 @@
 package com.undefinedv2.rejuntebot.service.busqueda;
 
+import java.net.URI;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -8,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -175,7 +178,34 @@ public class TavilyBuscadorRecetas implements BuscadorRecetas {
 
 	private static boolean esValido(TavilyResult resultado) {
 		return resultado != null && resultado.title() != null && !resultado.title().isBlank() && resultado.url() != null
-				&& (resultado.url().startsWith("https://") || resultado.url().startsWith("http://"));
+				&& (resultado.url().startsWith("https://") || resultado.url().startsWith("http://"))
+				&& esRecetaParaLeer(resultado.url());
+	}
+
+	/** Videos y redes sociales: no son una receta para leer. */
+	private static final Set<String> SITIOS_DESCARTADOS = Set.of("youtube.com", "youtu.be", "facebook.com",
+			"instagram.com", "tiktok.com", "pinterest.com", "x.com", "twitter.com");
+
+	/** Partes de la ruta de una página de resultados de búsqueda ("cookpad.com/ar/buscar/torta"). */
+	private static final Pattern RUTA_DE_BUSQUEDA = Pattern.compile("/(buscar|busqueda|search|tag|tags)(/|$)");
+
+	/**
+	 * Si el link lleva a una receta puntual. Se descartan las páginas de resultados de búsqueda de
+	 * otros sitios ("981 recetas caseras"), los videos y las redes sociales.
+	 */
+	static boolean esRecetaParaLeer(String url) {
+		URI uri;
+		try {
+			uri = URI.create(url.strip());
+		}
+		catch (IllegalArgumentException ex) {
+			return false;
+		}
+		String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+		boolean sitioDescartado = SITIOS_DESCARTADOS.stream()
+			.anyMatch(sitio -> host.equals(sitio) || host.endsWith("." + sitio));
+		String ruta = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+		return !host.isEmpty() && !sitioDescartado && !RUTA_DE_BUSQUEDA.matcher(ruta).find();
 	}
 
 	/** Para detectar repetidos: la misma página con o sin barra final, o con el host en mayúscula. */

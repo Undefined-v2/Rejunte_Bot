@@ -3,6 +3,8 @@ package com.undefinedv2.rejuntebot.service.recetas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.undefinedv2.rejuntebot.exception.ai.AiProviderException;
@@ -39,6 +41,45 @@ class ReplyParserTests {
 			  }],
 			  "message": "¡Mirá lo que podés hacer!"
 			}""";
+
+	private static Recipe withIngredients(List<String> used, List<String> missing) {
+		return new Recipe("Panqueques", null, 20, "fácil", 2, used, missing, List.of("Batí"), false, null,
+				null);
+	}
+
+	@Test
+	void losIngredientesVanSinCantidades() {
+		// Lo que devolvió el modelo con la foto: copió las cantidades de la receta.
+		assertThat(ReplyParser.withoutQuantities(List.of("4 huevos", "200 g de harina", "100 g de azúcar",
+				"1 cucharadita de esencia de vainilla", "200 ml de leche", "1 pizca de sal", "1/2 taza de aceite",
+				"2 latas de atún", "3 dientes de ajo", "1 l de leche", "4 limones", "2 gr. de sal", "200g de queso")))
+			.containsExactly("huevos", "harina", "azúcar", "esencia de vainilla", "leche", "sal", "aceite", "atún",
+					"ajo", "leche", "limones", "sal", "queso");
+		// Sin números no se toca: puede ser lo que escribió el usuario.
+		assertThat(ReplyParser.withoutQuantities(List.of("medio limón", "manteca", "7up", "  queso "))).containsExactly(
+				"medio limón", "manteca", "7up", "queso");
+		assertThat(ReplyParser.withoutQuantities(null)).isEmpty();
+
+		String conCantidades = VALID.replace("[\"huevos\", \"papas\"]", "[\"4 huevos\", \"3 papas\"]");
+		assertThat(parser.parse(conCantidades).ingredients()).containsExactly("huevos", "papas");
+	}
+
+	@Test
+	void detectaUnaRecetaSinCantidades() {
+		// Lo que devolvió el modelo con la foto de huevos, harina, azúcar, leche y manteca.
+		assertThat(ReplyParser.hasQuantities(withIngredients(
+				List.of("huevos", "harina", "azúcar", "sal", "polvo de hornear", "leche", "vainilla", "manteca"),
+				List.of())))
+			.isFalse();
+		assertThat(ReplyParser.hasQuantities(withIngredients(
+				List.of("2 huevos", "200 g de harina", "una pizca de sal", "media taza de leche", "manteca"),
+				List.of("½ cucharadita de canela"))))
+			.isTrue();
+		assertThat(ReplyParser.hasQuantities(withIngredients(List.of(), List.of()))).isTrue();
+		// "atún" o "aceituna" no cuentan como "un"/"una".
+		assertThat(ReplyParser.hasQuantities(withIngredients(List.of("atún", "aceitunas"), List.of())))
+			.isFalse();
+	}
 
 	@Test
 	void leeLaConsultaParaLaWebEIgnoraUnaQueNoEsTexto() {

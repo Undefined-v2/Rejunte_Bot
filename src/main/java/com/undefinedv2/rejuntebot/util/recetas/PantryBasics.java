@@ -20,8 +20,9 @@ import com.undefinedv2.rejuntebot.model.recetas.Reply;
 public final class PantryBasics {
 
 	private static final Pattern PANTRY_BASIC = Pattern
-		.compile("^(una? )?((pizca|chorrito|chorro|poco|cucharada|cucharadita)s? de )?"
-				+ "(sal|pimienta|agua|aceite)( de (oliva|girasol))?( (y|o) (sal|pimienta))?( a gusto)?$");
+		.compile("^((\\d+([.,/]\\d+)?|una?|media|medio|1/2) )?"
+				+ "((pizca|chorrito|chorro|poco|cucharada|cucharadita|taza|vaso|ml|cc|litro)s? de )?"
+				+ "(?<basic>sal|pimienta|agua|aceite)( de (oliva|girasol))?( (y|o) (sal|pimienta))?( a gusto)?$");
 
 	private PantryBasics() {
 	}
@@ -51,7 +52,7 @@ public final class PantryBasics {
 		if (!matcher.matches()) {
 			return false;
 		}
-		String basic = matcher.group(4);
+		String basic = matcher.group("basic");
 		return !Pattern.compile("\\b" + basic + "\\b").matcher(said).find();
 	}
 
