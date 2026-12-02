@@ -1,8 +1,13 @@
 package com.undefinedv2.rejuntebot.ai;
 
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
+import com.undefinedv2.rejuntebot.recetas.RecipeCategory;
+
 /**
  * Instrucciones del modelo. Usan el vocabulario de {@code GLOSSARY.md}: Ingrediente, Ingrediente
- * dudoso, Básico de despensa, Faltante, Receta, Alternativa saludable, Consulta y Guía.
+ * dudoso, Básico de despensa, Faltante, Receta, Alternativa saludable, Categoría, Consulta y Guía.
  */
 final class RecipePrompt {
 
@@ -87,6 +92,14 @@ final class RecipePrompt {
 			Si el usuario pide un cambio ("algo sin horno", "otra opción", "más liviano"), nunca \
 			repitas tu respuesta anterior: proponé recetas distintas y contá en message qué cambiaste.
 
+			# Categoría de cada receta
+			A cada receta ponele en "category" la categoría que mejor la describe, una de estas:
+			{categorias}
+			La categoría solo describe la receta: NO cambia qué recetas proponés. Seguí igual las \
+			reglas de arriba (por defecto las más nutritivas y, si hay un pedido explícito, la receta \
+			pedida y después la alternativa saludable). Por ejemplo, unas milanesas fritas pedidas \
+			explícitamente pueden ser TASTY o MUNCHIES, y su alternativa saludable HEALTHY o QUICK.
+
 			# Tono de bienestar
 			- Positivo y motivador, sin culpa ni juicios sobre lo que el usuario come o pide.
 			- Sin cultura de dieta: no hables de calorías, de "quemar", de bajar de peso ni de \
@@ -122,14 +135,16 @@ final class RecipePrompt {
 			      "usedIngredients": ["cantidad e ingrediente que ya tiene", "..."],
 			      "missingIngredients": ["lo que le falta", "..."],
 			      "steps": ["Paso 1", "Paso 2", "..."],
-			      "healthyAlternative": false
+			      "healthyAlternative": false,
+			      "category": "HEALTHY | TASTY | MUNCHIES | QUICK"
 			    }
 			  ],
 			  "message": "Un mensaje corto y amable para el usuario"
 			}
 
 			Escribí todo el contenido en español rioplatense, con los nombres que se usan en Argentina \
-			(banana, palta, frutilla, morrón, choclo, zapallo, porotos, durazno).""";
+			(banana, palta, frutilla, morrón, choclo, zapallo, porotos, durazno)."""
+		.replace("{categorias}", categories());
 
 	static final String DEFAULT_USER_TEXT = "Estos son los ingredientes que tengo. ¿Qué puedo cocinar?";
 
@@ -145,6 +160,13 @@ final class RecipePrompt {
 			(Indicación de Rejunte: el usuario hizo un pedido explícito. Dejá primero la receta que \
 			pidió, con healthyAlternative false, y agregá una segunda receta: la alternativa saludable \
 			con el mismo espíritu y los mismos ingredientes, con healthyAlternative true.)""";
+
+	/** Una línea por Categoría, sacada de {@link RecipeCategory} para que no se desincronicen. */
+	static String categories() {
+		return Arrays.stream(RecipeCategory.values())
+			.map(c -> "- " + c.name() + " (" + c.getLabel() + "): " + c.getDescription())
+			.collect(Collectors.joining("\n"));
+	}
 
 	private RecipePrompt() {
 	}

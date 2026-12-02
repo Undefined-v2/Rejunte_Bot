@@ -13,7 +13,7 @@ class IngredientGroundingTests {
 	private static Reply suggestion(List<String> detected) {
 		return new Reply(detected, List.of(),
 				List.of(new Recipe("Tortilla", null, 20, "fácil", 2, List.of(), List.of(), List.of("Batir", "Cocinar"),
-						false)),
+						false, null)),
 				"¡Te armé una tortilla!");
 	}
 

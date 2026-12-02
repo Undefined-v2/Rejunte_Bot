@@ -1,5 +1,7 @@
 package com.undefinedv2.rejuntebot.recetas;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 public enum RecipeCategory {
     HEALTHY(
             "Saludable",
@@ -39,5 +41,22 @@ public enum RecipeCategory {
 
     public String getLabel(){return label;}
     public String getDescription(){return description;}
+
+    /**
+     * Lee la categoría que manda el modelo sin importar mayúsculas. Si no existe devuelve null, para
+     * que {@code Recipe} use la categoría por defecto en vez de fallar.
+     */
+    @JsonCreator
+    public static RecipeCategory fromValue(String value) {
+        if (value == null) {
+            return null;
+        }
+        for (RecipeCategory category : values()) {
+            if (category.name().equalsIgnoreCase(value.strip())) {
+                return category;
+            }
+        }
+        return null;
+    }
 
 }

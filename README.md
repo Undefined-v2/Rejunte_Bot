@@ -23,6 +23,7 @@ Frontend del chat ─▶ ChatController ─▶ ChatService ─┬─▶ MediaIns
 - **ConversationStore**: guarda en memoria los últimos mensajes de cada Conversación. Se pierde al reiniciar.
 - **NemotronRecipeClient**: le pide la respuesta a [Nemotron 3 Nano Omni](https://build.nvidia.com/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning) por la API de NVIDIA, en streaming, con los archivos como data URIs en base64. Las instrucciones están en **RecipePrompt** y **ReplyParser** valida el JSON que devuelve.
 - **Reply**: la respuesta de dominio. Su tipo (con Recetas, Consulta o Guía) se deduce del contenido, no de lo que diga el modelo.
+- **Categoría** (`recetas/RecipeCategory`): cada Receta trae `category` (`HEALTHY`, `TASTY`, `MUNCHIES` o `QUICK`) y `categoryLabel` para mostrar. La elige el modelo con las descripciones de `RecipeCategory`; solo describe la Receta y no cambia cuáles se proponen. Si no manda una válida, se deduce del tiempo: 20 minutos o menos es `QUICK`, si no `HEALTHY`.
 
 ### Reglas que se aplican en el código
 
@@ -36,10 +37,9 @@ El modelo es chico y no siempre sigue el prompt (ver [ADR 0001](docs/adr/0001-ne
 
 ### En pausa
 
-Estas piezas están en el código y tienen tests, pero todavía no están conectadas al chat:
+Esta pieza está en el código y tiene tests, pero todavía no está conectada al chat:
 
 - **Búsqueda de recetas en la web** (`busqueda/`, con [Tavily](https://tavily.com)): buscar recetas reales con su URL a partir de los Ingredientes.
-- **Categorías de recetas** (`recetas/RecipeCategory`, `RecetasPrompt`): clasificar las Recetas por categoría. Cuando se ponga en marcha, la categoría entra al [glosario](GLOSSARY.md).
 
 ## Requisitos
 

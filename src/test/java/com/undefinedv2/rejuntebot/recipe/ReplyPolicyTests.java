@@ -15,7 +15,7 @@ class ReplyPolicyTests {
 	private final ReplyPolicy policy = new ReplyPolicy(new IngredientGrounding(), JSON);
 
 	private static Recipe recipe(List<String> missing) {
-		return new Recipe("Zapallo al horno", null, 30, "fácil", 2, List.of(), missing, List.of("Hornear"), false);
+		return new Recipe("Zapallo al horno", null, 30, "fácil", 2, List.of(), missing, List.of("Hornear"), false, null);
 	}
 
 	private static ConversationTurn assistant(Reply reply) {
