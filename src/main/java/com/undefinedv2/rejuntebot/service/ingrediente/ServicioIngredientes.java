@@ -1,4 +1,4 @@
-package com.undefinedv2.rejuntebot.service;
+package com.undefinedv2.rejuntebot.service.ingrediente;
 
 import com.undefinedv2.rejuntebot.client.ExtractorIngredientes;
 import com.undefinedv2.rejuntebot.client.Transcriptor;

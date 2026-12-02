@@ -1,4 +1,4 @@
-package com.undefinedv2.rejuntebot.service;
+package com.undefinedv2.rejuntebot.service.ingrediente;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
