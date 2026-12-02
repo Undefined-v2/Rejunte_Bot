@@ -1,6 +1,6 @@
-# Rejunte
+# Rejunte - Backend
 
-Web para el celular: sacás una foto de la heladera, dictás un audio o escribís lo que tenés, y te muestra recetas reales con link, agrupadas por categoría (saludable, más rica pero menos sana, bajonera, rápida). La demo es un link que cualquiera abre sin registrarse.
+API en Spring Boot de Rejunte: una web para el celular donde sacás una foto de la heladera, dictás un audio o escribís lo que tenés, y te muestra recetas reales con link, agrupadas por categoría (saludable, más rica pero menos sana, bajonera, rápida). Este repo es solo el backend; el front (Next.js) vive en su propio repo.
 
 ## Arquitectura
 
@@ -34,17 +34,15 @@ texto ──────────────────────┘     
 | Recetas | Tavily o Brave + modelo que clasifica | Links reales; el modelo no inventa fuentes |
 | Estado | En el front (+ `localStorage`) | Back sin estado, más simple de deployar |
 
-## Estructura del repo
+## Estructura del código
 
 ```
-backend/    Spring Boot (Maven Wrapper incluido)
-  src/main/java/com/undefinedv2/rejuntebot/
-    controller/   endpoints REST
-    service/      lógica (ej. service/ingrediente/ServicioIngredientes)
-    client/       interfaces hacia APIs de afuera (NVIDIA, búsqueda)
-    model/        records de dominio (ej. model/ingrediente/ListaIngredientes)
-    dto/  config/  exception/
-frontend/   Next.js (se crea en el issue #49, ver frontend/README.md)
+src/main/java/com/undefinedv2/rejuntebot/
+  controller/   endpoints REST
+  service/      lógica (ej. service/ingrediente/ServicioIngredientes)
+  client/       interfaces hacia APIs de afuera (NVIDIA, búsqueda)
+  model/        records de dominio (ej. model/ingrediente/ListaIngredientes)
+  dto/  config/  exception/
 ```
 
 ## Contrato de la API
@@ -58,10 +56,9 @@ Los errores siempre vuelven como `{ "code": "...", "message": "..." }`.
 
 ## Cómo correrlo
 
-Requisitos: JDK 21+ y Node.js LTS. No hace falta instalar Maven.
+Requisitos: JDK 21+. No hace falta instalar Maven (el repo trae el Maven Wrapper).
 
 ```bash
-cd backend
 ./mvnw spring-boot:run        # Linux / macOS / Git Bash
 .\mvnw.cmd spring-boot:run    # Windows PowerShell
 ./mvnw test                   # tests
@@ -69,11 +66,9 @@ cd backend
 
 Chequeo de salud: <http://localhost:8080/actuator/health>
 
-El front se va a correr con `cd frontend && npm run dev` (puerto 3000) una vez creado.
-
 ## Variables de entorno
 
-Solo el backend tiene claves. Copiá `backend/.env.example` a `backend/.env` y completalo (`.env` está en el `.gitignore`).
+Solo el backend tiene claves. Copiá `.env.example` a `.env` y completalo (`.env` está en el `.gitignore`).
 
 | Variable | Para qué |
 |---|---|
@@ -128,4 +123,4 @@ git push -u origin feature/50-endpoints-mock
 gh pr create --base main
 ```
 
-> El código de WhatsApp (`WhatsAppWebhookController` y compañía) queda en `backend/` como referencia del roadmap anterior; se puede borrar si no volvemos a ese canal.
+> El código de WhatsApp (`WhatsAppWebhookController` y compañía) queda en el código como referencia del roadmap anterior; se puede borrar si no volvemos a ese canal.
