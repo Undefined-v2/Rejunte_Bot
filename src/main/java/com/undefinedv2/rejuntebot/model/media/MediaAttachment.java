@@ -9,7 +9,11 @@ import java.util.Base64;
 public record MediaAttachment(MediaKind kind, String mimeType, byte[] data) {
 
 	public String toDataUri() {
-		return "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(data);
+		return "data:" + mimeType + ";base64," + toBase64();
+	}
+
+	public String toBase64() {
+		return Base64.getEncoder().encodeToString(data);
 	}
 
 }

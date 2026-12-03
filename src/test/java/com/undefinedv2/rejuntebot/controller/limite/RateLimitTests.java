@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -15,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -22,13 +24,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import com.undefinedv2.rejuntebot.dto.ai.Transcript;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
+import com.undefinedv2.rejuntebot.service.ai.AudioTranscriber;
 import com.undefinedv2.rejuntebot.service.ai.RecipeAIClient;
 import com.undefinedv2.rejuntebot.service.busqueda.BuscadorRecetas;
 
@@ -47,6 +52,9 @@ class RateLimitTests {
 
 	@MockitoBean
 	private RecipeAIClient aiClient;
+
+	@MockitoBean
+	private AudioTranscriber transcriber;
 
 	@MockitoBean
 	private BuscadorRecetas buscadorRecetas;
@@ -99,6 +107,48 @@ class RateLimitTests {
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(
 					jsonPath("$.detail").value("Mandaste muchos mensajes seguidos. Probá de nuevo en un rato."));
+	}
+
+	@Test
+	void responderAUnaTranscripcionNoCuenta() throws Exception {
+		conGuia();
+		when(transcriber.transcribe(any(), any())).thenReturn(new Transcript("Tengo papas.", true));
+		byte[] wav = "RIFF\0\0\0\0WAVEfmt ".getBytes(StandardCharsets.ISO_8859_1);
+
+		// Dos audios, cada uno con su confirmación: cuentan solo los audios (2 de 2).
+		for (String respuesta : List.of("\"confirmTranscript\":true", "\"text\":\"no, tengo papas y huevos\"")) {
+			String body = mockMvc
+				.perform(multipart(MENSAJES).file(new MockMultipartFile("files", "a.wav", "audio/wav", wav)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.kind").value("transcript"))
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			String conversationId = body.replaceAll(".*\"conversationId\":\"([^\"]+)\".*", "$1");
+			mockMvc
+				.perform(post(MENSAJES).contentType(MediaType.APPLICATION_JSON)
+					.content("{\"conversationId\":\"" + conversationId + "\"," + respuesta + "}"))
+				.andExpect(status().isOk());
+
+			// Ya no hay Transcripción pendiente: otro mensaje en la misma Conversación sí cuenta.
+			if (respuesta.contains("text")) {
+				mockMvc
+					.perform(post(MENSAJES).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"conversationId\":\"" + conversationId + "\",\"text\":\"sí\"}"))
+					.andExpect(status().isTooManyRequests());
+			}
+		}
+		verify(aiClient, times(2)).suggest(any(), any());
+	}
+
+	@Test
+	void unMensajeInvalidoNoCuenta() throws Exception {
+		conGuia();
+		for (int i = 0; i < 3; i++) {
+			mockMvc.perform(post(MENSAJES).contentType(MediaType.APPLICATION_JSON).content("{\"text\":\" \"}"))
+				.andExpect(status().isBadRequest());
+		}
+		mockMvc.perform(mensaje(MENSAJES, null)).andExpect(status().isOk());
 	}
 
 	@Test

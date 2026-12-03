@@ -24,6 +24,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.undefinedv2.rejuntebot.config.ai.NvidiaProperties;
 import com.undefinedv2.rejuntebot.dto.ai.RecipeRequest;
+import com.undefinedv2.rejuntebot.dto.ai.Transcript;
 import com.undefinedv2.rejuntebot.dto.tracker.ChatProgress;
 import com.undefinedv2.rejuntebot.exception.ai.AiBusyException;
 import com.undefinedv2.rejuntebot.exception.ai.AiNotConfiguredException;
@@ -78,7 +79,7 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		}
 		listener.onProgress(new ChatProgress(ChatProgress.ANALYZING, analyzingMessage(request.media())));
 
-		ReplyParser.Parsed parsed = call(buildBody(request, null), listener);
+		ReplyParser.Parsed parsed = parser.parseDetailed(call(buildBody(request, null), listener));
 		boolean couldBeExplicit = !request.media().isEmpty() || ExplicitRequest.hasMarkers(request.text());
 		if (!parsed.alternativeMissing() || !couldBeExplicit) {
 			return parsed.reply();
@@ -88,7 +89,7 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		log.debug("Falta la alternativa saludable; se pide de nuevo");
 		ReplyParser.Parsed retry;
 		try {
-			retry = call(buildBody(request, RecipePrompt.ADD_HEALTHY_ALTERNATIVE), listener);
+			retry = parser.parseDetailed(call(buildBody(request, RecipePrompt.ADD_HEALTHY_ALTERNATIVE), listener));
 		}
 		catch (AiBusyException ex) {
 			log.warn("NVIDIA está saturada; queda la respuesta sin alternativa saludable");
@@ -97,8 +98,21 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		return retry.alternativeMissing() ? parsed.reply() : retry.reply();
 	}
 
+	@Override
+	public Transcript transcribe(RecipeRequest request, ProgressListener listener) {
+		if (!properties.hasApiKey()) {
+			throw new AiNotConfiguredException("Falta configurar NVIDIA_API_KEY.");
+		}
+		listener.onProgress(new ChatProgress(ChatProgress.ANALYZING, analyzingMessage(request.media())));
+		return parseTranscript(call(buildTranscriptBody(request), listener));
+	}
+
+	Transcript parseTranscript(String content) {
+		return TranscriptPrompt.parse(jsonMapper, content);
+	}
+
 	/** Hace el pedido y, si la API responde 429, espera y reintenta hasta {@code nvidia.max-retries} veces. */
-	private ReplyParser.Parsed call(Map<String, Object> body, ProgressListener listener) {
+	private String call(Map<String, Object> body, ProgressListener listener) {
 		for (int attempt = 0;; attempt++) {
 			try {
 				return callOnce(body, listener);
@@ -128,7 +142,7 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		}
 	}
 
-	private ReplyParser.Parsed callOnce(Map<String, Object> body, ProgressListener listener) {
+	private String callOnce(Map<String, Object> body, ProgressListener listener) {
 		StreamResult result;
 		try {
 			result = restClient.post()
@@ -158,7 +172,7 @@ public class NemotronRecipeClient implements RecipeAIClient {
 			throw new AiProviderException("La respuesta de la IA quedó cortada (subí nvidia.max-tokens).");
 		}
 		log.debug("Respuesta del modelo: {}", result.content());
-		return parser.parseDetailed(result.content());
+		return result.content();
 	}
 
 	/** Los segundos del header {@code Retry-After}, o {@code null} si no vino o no es un número. */
@@ -240,6 +254,26 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		return body;
 	}
 
+	/**
+	 * El pedido de Transcripción: sin historial (solo importa lo que dijo en este mensaje), con poca
+	 * temperatura y sin razonamiento, porque la respuesta es corta.
+	 */
+	Map<String, Object> buildTranscriptBody(RecipeRequest request) {
+		List<Map<String, Object>> parts = new ArrayList<>();
+		parts.add(Map.of("type", "text", "text", TranscriptPrompt.userText(request.text())));
+		parts.addAll(mediaParts(request.media()));
+
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("model", properties.model());
+		body.put("messages", List.of(Map.of("role", "system", "content", TranscriptPrompt.SYSTEM),
+				Map.of("role", "user", "content", parts)));
+		body.put("max_tokens", TranscriptPrompt.MAX_TOKENS);
+		body.put("temperature", 0.0);
+		body.put("stream", true);
+		body.put("chat_template_kwargs", Map.of("enable_thinking", false));
+		return body;
+	}
+
 	private static List<Map<String, Object>> userContent(RecipeRequest request, String extraInstruction) {
 		List<Map<String, Object>> parts = new ArrayList<>();
 		String text = request.text() == null || request.text().isBlank() ? RecipePrompt.DEFAULT_USER_TEXT
@@ -251,13 +285,19 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		if (extraInstruction != null) {
 			parts.add(Map.of("type", "text", "text", extraInstruction));
 		}
-		for (MediaAttachment media : request.media()) {
-			String type = switch (media.kind()) {
+		parts.addAll(mediaParts(request.media()));
+		return parts;
+	}
+
+	private static List<Map<String, Object>> mediaParts(List<MediaAttachment> media) {
+		List<Map<String, Object>> parts = new ArrayList<>();
+		for (MediaAttachment attachment : media) {
+			String type = switch (attachment.kind()) {
 				case IMAGE -> "image_url";
 				case VIDEO -> "video_url";
 				case AUDIO -> "audio_url";
 			};
-			parts.add(Map.of("type", type, type, Map.of("url", media.toDataUri())));
+			parts.add(Map.of("type", type, type, Map.of("url", attachment.toDataUri())));
 		}
 		return parts;
 	}

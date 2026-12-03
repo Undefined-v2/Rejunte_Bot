@@ -8,7 +8,7 @@ Ejemplo: mandás una foto de la heladera y el texto "algo rápido". El back reco
 
 - [Glosario](GLOSSARY.md): el vocabulario del dominio. Usalo en código, issues y PRs.
 - [API](docs/api.md): el contrato completo con el frontend (tipos, eventos del stream, errores).
-- [Decisiones de arquitectura](docs/adr/): por qué Nemotron Omni ([0001](docs/adr/0001-nemotron-omni-como-modelo.md)), por qué sin cuentas ni base de datos ([0002](docs/adr/0002-sin-cuentas-ni-base-de-datos.md)), por qué solo web ([0003](docs/adr/0003-solo-canal-web.md)).
+- [Decisiones de arquitectura](docs/adr/): por qué Nemotron Omni ([0001](docs/adr/0001-nemotron-omni-como-modelo.md)), por qué sin cuentas ni base de datos ([0002](docs/adr/0002-sin-cuentas-ni-base-de-datos.md)), por qué solo web ([0003](docs/adr/0003-solo-canal-web.md)), por qué Gemini para los audios ([0004](docs/adr/0004-gemini-flash-para-audios.md)).
 
 ## Cómo funciona un mensaje
 
@@ -21,6 +21,7 @@ ChatController ──▶ ChatService.prepare ──▶ MediaInspector        val
                         ▼
                   ChatService.answer
                         ├─▶ ConversationStore                   trae el historial
+                        ├─▶ AudioTranscriber (solo audios) ──▶ Gemini, o Nemotron si falla
                         ├─▶ RecipeAIClient = NemotronRecipeClient ──▶ API de NVIDIA
                         │       └─ ReplyParser                  JSON del modelo → Reply
                         ├─▶ ReplyPolicy                         reglas del dominio
@@ -172,6 +173,8 @@ Las API keys van en variables de entorno, nunca en el código. Copiá `.env.exam
 | `NVIDIA_API_KEY` | API key de [build.nvidia.com](https://build.nvidia.com) (en la página del modelo, "Get API Key"). Sin ella, el chat responde 503. |
 | `NVIDIA_BASE_URL` | URL base de la API. Por defecto `https://integrate.api.nvidia.com/v1`. |
 | `NVIDIA_MODEL` | Modelo a usar. Por defecto `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`; tiene que aceptar imagen, video y audio. |
+| `GEMINI_API_KEY` | API key de [Google AI Studio](https://aistudio.google.com/apikey). Se usa solo para entender los audios (Transcripción). Sin ella, o si Gemini falla, los transcribe Nemotron. |
+| `GEMINI_MODEL` | Modelo de Gemini para los audios. Por defecto `gemini-3.5-flash-lite`; tiene que aceptar audio. |
 | `SEARCH_API_KEY` | API key de [Tavily](https://tavily.com). Sin ella, `webRecipes` viene vacío. |
 | `LIMITS_ENABLED` | Si se aplican los límites de uso. Por defecto `true`. |
 | `LIMITS_PER_IP_PER_HOUR` | Mensajes por IP en una hora. Por defecto 30. |
@@ -204,7 +207,7 @@ docker build -t rejunte-bot .
 docker run --rm -p 8080:8080 --env-file .env rejunte-bot
 ```
 
-En el hosting se cargan `NVIDIA_API_KEY`, `SEARCH_API_KEY` y `CORS_ALLOWED_ORIGINS` (el dominio del front). `PORT` es el puerto (por defecto 8080); Railway y Render lo cargan solos. El chequeo de salud es `/actuator/health`.
+En el hosting se cargan `NVIDIA_API_KEY`, `GEMINI_API_KEY`, `SEARCH_API_KEY` y `CORS_ALLOWED_ORIGINS` (el dominio del front). `PORT` es el puerto (por defecto 8080); Railway y Render lo cargan solos. El chequeo de salud es `/actuator/health`.
 
 Tiene que correr **una sola instancia**, porque el historial vive en memoria. Recomendado: Railway, en un plan que no se duerma.
 
