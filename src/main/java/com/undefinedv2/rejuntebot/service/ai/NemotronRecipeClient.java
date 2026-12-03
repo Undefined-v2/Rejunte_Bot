@@ -107,23 +107,8 @@ public class NemotronRecipeClient implements RecipeAIClient {
 		return parseTranscript(call(buildTranscriptBody(request), listener));
 	}
 
-	/**
-	 * Lee la Transcripción del modelo. Si el JSON no se puede leer, es un error de la IA; si no trae
-	 * texto, es que no entendió el audio.
-	 */
 	Transcript parseTranscript(String content) {
-		if (content == null || content.isBlank()) {
-			throw new AiProviderException("La IA devolvió una respuesta vacía.");
-		}
-		TranscriptOutput output;
-		try {
-			output = jsonMapper.readValue(ReplyParser.extractJsonObject(content), TranscriptOutput.class);
-		}
-		catch (JacksonException ex) {
-			throw new AiProviderException("La IA devolvió un JSON inválido.", ex);
-		}
-		String text = output.transcript() instanceof String s ? s : null;
-		return new Transcript(text, !Boolean.FALSE.equals(output.understood()));
+		return TranscriptPrompt.parse(jsonMapper, content);
 	}
 
 	/** Hace el pedido y, si la API responde 429, espera y reintenta hasta {@code nvidia.max-retries} veces. */
@@ -275,10 +260,7 @@ public class NemotronRecipeClient implements RecipeAIClient {
 	 */
 	Map<String, Object> buildTranscriptBody(RecipeRequest request) {
 		List<Map<String, Object>> parts = new ArrayList<>();
-		String written = request.text() == null || request.text().isBlank()
-				? "(El usuario no escribió nada: solo mandó audio.)"
-				: "Texto que escribió el usuario junto con el audio: " + request.text();
-		parts.add(Map.of("type", "text", "text", written));
+		parts.add(Map.of("type", "text", "text", TranscriptPrompt.userText(request.text())));
 		parts.addAll(mediaParts(request.media()));
 
 		Map<String, Object> body = new LinkedHashMap<>();
@@ -355,11 +337,6 @@ public class NemotronRecipeClient implements RecipeAIClient {
 	}
 
 	record StreamResult(String content, String finishReason) {
-	}
-
-	/** Lo que escribe el modelo en una Transcripción. */
-	@JsonIgnoreProperties(ignoreUnknown = true)
-	record TranscriptOutput(Boolean understood, Object transcript) {
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
