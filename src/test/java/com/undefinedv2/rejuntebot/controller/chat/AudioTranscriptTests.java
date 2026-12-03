@@ -31,6 +31,7 @@ import com.undefinedv2.rejuntebot.model.chat.ConversationTurn;
 import com.undefinedv2.rejuntebot.model.recetas.Recipe;
 import com.undefinedv2.rejuntebot.model.recetas.RecipeCategory;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
+import com.undefinedv2.rejuntebot.service.ai.AudioTranscriber;
 import com.undefinedv2.rejuntebot.service.ai.RecipeAIClient;
 import com.undefinedv2.rejuntebot.service.busqueda.BuscadorRecetas;
 
@@ -62,10 +63,13 @@ class AudioTranscriptTests {
 	private RecipeAIClient aiClient;
 
 	@MockitoBean
+	private AudioTranscriber transcriber;
+
+	@MockitoBean
 	private BuscadorRecetas buscadorRecetas;
 
 	private String sendAudio() throws Exception {
-		when(aiClient.transcribe(any(), any())).thenReturn(new Transcript(TRANSCRIPT, true));
+		when(transcriber.transcribe(any(), any())).thenReturn(new Transcript(TRANSCRIPT, true));
 		String body = mockMvc
 			.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.wav", "audio/wav", WAV)))
 			.andExpect(status().isOk())
@@ -206,7 +210,7 @@ class AudioTranscriptTests {
 
 	@Test
 	void siNoEntendioElAudioDevuelveUnaGuia() throws Exception {
-		when(aiClient.transcribe(any(), any())).thenReturn(Transcript.notUnderstood());
+		when(transcriber.transcribe(any(), any())).thenReturn(Transcript.notUnderstood());
 
 		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.wav", "audio/wav", WAV)))
 			.andExpect(status().isOk())
@@ -225,12 +229,12 @@ class AudioTranscriptTests {
 				.file(new MockMultipartFile("files", "a.png", "image/png", PNG)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.kind").value("recipes"));
-		verify(aiClient, never()).transcribe(any(), any());
+		verify(transcriber, never()).transcribe(any(), any());
 	}
 
 	@Test
 	void elStreamDevuelveLaTranscripcion() throws Exception {
-		when(aiClient.transcribe(any(), any())).thenReturn(new Transcript(TRANSCRIPT, true));
+		when(transcriber.transcribe(any(), any())).thenReturn(new Transcript(TRANSCRIPT, true));
 
 		MvcResult result = mockMvc
 			.perform(multipart("/api/chat/messages/stream").file(new MockMultipartFile("files", "a.wav", "audio/wav", WAV)))

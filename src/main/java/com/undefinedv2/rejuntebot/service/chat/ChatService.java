@@ -24,6 +24,7 @@ import com.undefinedv2.rejuntebot.model.media.MediaAttachment;
 import com.undefinedv2.rejuntebot.model.media.MediaKind;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
 import com.undefinedv2.rejuntebot.model.recetas.ReplyKind;
+import com.undefinedv2.rejuntebot.service.ai.AudioTranscriber;
 import com.undefinedv2.rejuntebot.service.ai.RecipeAIClient;
 import com.undefinedv2.rejuntebot.service.busqueda.BuscadorRecetas;
 import com.undefinedv2.rejuntebot.service.media.MediaInspector;
@@ -52,6 +53,8 @@ public class ChatService {
 
 	private final RecipeAIClient aiClient;
 
+	private final AudioTranscriber audioTranscriber;
+
 	private final MediaInspector mediaInspector;
 
 	private final ConversationStore conversationStore;
@@ -64,10 +67,11 @@ public class ChatService {
 
 	private final BuscadorRecetas buscadorRecetas;
 
-	public ChatService(RecipeAIClient aiClient, MediaInspector mediaInspector, ConversationStore conversationStore,
+	public ChatService(RecipeAIClient aiClient, AudioTranscriber audioTranscriber, MediaInspector mediaInspector, ConversationStore conversationStore,
 			ChatProperties properties, JsonMapper jsonMapper, ReplyPolicy replyPolicy,
 			BuscadorRecetas buscadorRecetas) {
 		this.aiClient = aiClient;
+		this.audioTranscriber = audioTranscriber;
 		this.mediaInspector = mediaInspector;
 		this.conversationStore = conversationStore;
 		this.properties = properties;
@@ -183,7 +187,7 @@ public class ChatService {
 
 	private ChatResponse transcribe(PreparedMessage message, List<ConversationTurn> history,
 			ProgressListener listener) {
-		Transcript transcript = aiClient.transcribe(new RecipeRequest(message.text(), message.media(), history),
+		Transcript transcript = audioTranscriber.transcribe(new RecipeRequest(message.text(), message.media(), history),
 				listener);
 		Reply reply = transcript.understood()
 				? Reply.transcript(transcript.text(), transcriptMessage(transcript.text()))

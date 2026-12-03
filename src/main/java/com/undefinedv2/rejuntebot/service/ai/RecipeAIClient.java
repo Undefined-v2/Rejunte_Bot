@@ -19,7 +19,8 @@ public interface RecipeAIClient {
 
 	/**
 	 * Le pide a la IA solo lo que entendió de los audios del mensaje (y del texto que los acompaña),
-	 * sin armar Recetas, para que el usuario lo confirme antes de seguir.
+	 * sin armar Recetas, para que el usuario lo confirme antes de seguir. Es el respaldo de Gemini:
+	 * ver {@link AudioTranscriber}.
 	 */
 	Transcript transcribe(RecipeRequest request, ProgressListener listener);
 

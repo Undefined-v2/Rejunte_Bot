@@ -1,8 +1,17 @@
 package com.undefinedv2.rejuntebot.service.ai;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.undefinedv2.rejuntebot.dto.ai.Transcript;
+import com.undefinedv2.rejuntebot.exception.ai.AiProviderException;
+import com.undefinedv2.rejuntebot.service.recetas.ReplyParser;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
 /**
  * Instrucciones para la Transcripción: antes de armar Recetas a partir de un audio, el modelo solo
- * dice qué entendió, para que el usuario lo confirme o lo corrija.
+ * dice qué entendió, para que el usuario lo confirme o lo corrija. Las usan los dos proveedores
+ * (Gemini y, como respaldo, Nemotron).
  */
 final class TranscriptPrompt {
 
@@ -33,6 +42,36 @@ final class TranscriptPrompt {
 			  "understood": true,
 			  "transcript": "Lo que entendiste, en primera persona"
 			}""";
+
+	/** El texto que acompaña a los audios en el mensaje del usuario. */
+	static String userText(String text) {
+		return text == null || text.isBlank() ? "(El usuario no escribió nada: solo mandó audio.)"
+				: "Texto que escribió el usuario junto con el audio: " + text;
+	}
+
+	/**
+	 * Lee la Transcripción que escribió el modelo. Tolera texto alrededor del JSON. Si el JSON no se
+	 * puede leer, es un error de la IA; si no trae texto, es que no entendió el audio.
+	 */
+	static Transcript parse(JsonMapper jsonMapper, String content) {
+		if (content == null || content.isBlank()) {
+			throw new AiProviderException("La IA devolvió una respuesta vacía.");
+		}
+		Output output;
+		try {
+			output = jsonMapper.readValue(ReplyParser.extractJsonObject(content), Output.class);
+		}
+		catch (JacksonException ex) {
+			throw new AiProviderException("La IA devolvió un JSON inválido.", ex);
+		}
+		String text = output.transcript() instanceof String s ? s : null;
+		return new Transcript(text, !Boolean.FALSE.equals(output.understood()));
+	}
+
+	/** Lo que escribe el modelo en una Transcripción. */
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	record Output(Boolean understood, Object transcript) {
+	}
 
 	private TranscriptPrompt() {
 	}

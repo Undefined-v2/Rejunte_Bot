@@ -20,6 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
+import com.undefinedv2.rejuntebot.service.ai.AudioTranscriber;
 import com.undefinedv2.rejuntebot.service.ai.RecipeAIClient;
 import com.undefinedv2.rejuntebot.service.busqueda.BuscadorRecetas;
 
@@ -37,6 +38,9 @@ class AudioTranscriptDisabledTests {
 	private RecipeAIClient aiClient;
 
 	@MockitoBean
+	private AudioTranscriber transcriber;
+
+	@MockitoBean
 	private BuscadorRecetas buscadorRecetas;
 
 	@Test
@@ -47,7 +51,7 @@ class AudioTranscriptDisabledTests {
 		mockMvc.perform(multipart("/api/chat/messages").file(new MockMultipartFile("files", "a.wav", "audio/wav", WAV)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.kind").value("question"));
-		verify(aiClient, never()).transcribe(any(), any());
+		verify(transcriber, never()).transcribe(any(), any());
 	}
 
 }
