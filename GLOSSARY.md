@@ -11,7 +11,7 @@ Alimento o producto que el usuario tiene y nos contó, ya sea escribiéndolo, mo
 _Avoid_: ingrediente detectado, ingrediente disponible
 
 **Ingrediente dudoso**:
-Algo que parece un **Ingrediente** en una foto, video o audio, pero no se distingue con seguridad. Pasa a ser **Ingrediente** cuando el usuario lo confirma; mientras haya alguno sin confirmar, no se proponen **Recetas**. Lo que el usuario escribe nunca es dudoso.
+Algo que parece un **Ingrediente** en una foto o video (o en un audio que llega junto con ellos), pero no se distingue con seguridad. Pasa a ser **Ingrediente** cuando el usuario lo confirma; mientras haya alguno sin confirmar, no se proponen **Recetas**. Lo que el usuario escribe nunca es dudoso, y tampoco lo que confirmó en una **Transcripción**.
 _Avoid_: ingrediente incierto, ingrediente probable
 
 **Básico de despensa**:
@@ -52,7 +52,7 @@ _Avoid_: chat, sesión
 
 ### Respuestas
 
-Cada respuesta de Rejunte en una **Conversación** es de uno de tres tipos: con **Recetas**, una **Consulta** o una **Guía**.
+Cada respuesta de Rejunte en una **Conversación** es de uno de cuatro tipos: con **Recetas**, una **Consulta**, una **Guía** o una **Transcripción**.
 
 **Consulta**:
 Respuesta sin **Recetas** que le pide al usuario confirmar sus **Ingredientes dudosos**. Lo que el usuario niega o deja sin responder se descarta, y Rejunte sigue con los **Ingredientes** que quedan.
@@ -61,3 +61,7 @@ _Avoid_: confirmación, pregunta
 **Guía**:
 Respuesta sin **Recetas** que le explica al usuario cómo pasarnos sus **Ingredientes**. Se da cuando no hay ninguno, ni siquiera un **Ingrediente dudoso**.
 _Avoid_: respuesta vacía, ayuda, fallback
+
+**Transcripción**:
+Respuesta sin **Recetas** que le muestra al usuario lo que Rejunte entendió de su audio, para que lo confirme o lo corrija antes de seguir. Lo que confirma o corrige cuenta como escrito por el usuario. Si dice que no sin aclarar qué era, se le pide que lo repita; si Rejunte no entendió el audio, responde con una **Guía**.
+_Avoid_: confirmación de audio, dictado, transcripción literal

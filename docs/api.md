@@ -1,6 +1,6 @@
 # API de Rejunte
 
-El contrato entre el backend y el frontend del chat. Los términos (Ingrediente, Ingrediente dudoso, Faltante, Receta, Alternativa saludable, Consulta, Guía, Conversación) están definidos en el [glosario](../GLOSSARY.md).
+El contrato entre el backend y el frontend del chat. Los términos (Ingrediente, Ingrediente dudoso, Faltante, Receta, Alternativa saludable, Consulta, Guía, Transcripción, Conversación) están definidos en el [glosario](../GLOSSARY.md).
 
 Base: `http://localhost:8080` en desarrollo. Todo el texto que se muestra al usuario viene en español rioplatense.
 
@@ -20,14 +20,17 @@ Hay dos endpoints que reciben lo mismo y devuelven la misma respuesta:
 | `text` | texto, opcional | Hasta 2000 caracteres |
 | `files` | archivo, se repite | Hasta 5. Imágenes JPG, PNG o GIF; video MP4 (hasta 2 minutos); audio WAV, MP3 o FLAC. Hasta 20 MB cada uno y 50 MB en total. El tipo se detecta por el contenido del archivo, no por su nombre ni por el Content-Type |
 | `conversationId` | UUID, opcional | El de la respuesta anterior. Sin él, empieza una Conversación nueva |
+| `confirmTranscript` | `true`, opcional | Confirma la Transcripción pendiente (ver [Transcripción](#transcripción-audios)). Va sin archivos |
 
-Tiene que haber texto o al menos un archivo. No hay que setear el header `Content-Type` a mano: el navegador lo pone con el boundary.
+Tiene que haber texto o al menos un archivo, salvo que venga `confirmTranscript: true`. No hay que setear el header `Content-Type` a mano: el navegador lo pone con el boundary.
 
 **Solo texto** (`application/json`):
 
 ```json
 { "conversationId": "5b0f6b0e-3c1a-4a8e-9a57-2f0d4c1e9b11", "text": "tengo arroz, huevos y atún" }
 ```
+
+También acepta `confirmTranscript` (`boolean`, opcional), igual que con archivos.
 
 ```bash
 curl -F "text=esto tengo en la heladera" -F "files=@heladera.jpg" http://localhost:8080/api/chat/messages
@@ -38,12 +41,13 @@ curl -F "text=esto tengo en la heladera" -F "files=@heladera.jpg" http://localho
 ```ts
 interface ChatResponse {
   conversationId: string;          // guardarlo y mandarlo en el próximo mensaje
-  kind: "recipes" | "question" | "guide";
+  kind: "recipes" | "question" | "guide" | "transcript";
   message: string;                 // texto para mostrar arriba de todo
   ingredients: string[];           // Ingredientes que el usuario tiene según la Conversación
   uncertainIngredients: string[];  // Ingredientes dudosos a confirmar (solo en "question")
   recipes: Recipe[];               // solo en "recipes"
   webRecipes: WebRecipe[];         // recetas reales de la web (hasta 5); solo en "recipes", puede venir vacío
+  transcript: string | null;       // lo que Rejunte entendió del audio; solo en "transcript", si no null
 }
 
 interface WebRecipe {
@@ -84,13 +88,55 @@ interface PlateBalance {
 }
 ```
 
-### Los tres tipos (`kind`)
+### Los cuatro tipos (`kind`)
 
 | `kind` | Qué es | `ingredients` | `uncertainIngredients` | `recipes` | `webRecipes` |
 |---|---|---|---|---|---|
 | `recipes` | Respuesta con Recetas | Los que tiene (o vacío si pidió un plato sin nombrar ingredientes) | vacío | 1 o más | 0 a 5 |
 | `question` | **Consulta**: hay Ingredientes dudosos (en una foto, video o audio) y antes de armar Recetas se le pregunta al usuario si son eso. `message` trae la pregunta | Los seguros (puede venir vacío) | 1 o más | vacío | vacío |
 | `guide` | **Guía**: no hay ningún Ingrediente (por ejemplo "hola" o "algo rápido con lo que hay en la heladera") o el mensaje no tiene que ver con cocinar. `message` explica cómo seguir | vacío | vacío | vacío | vacío |
+| `transcript` | **Transcripción**: el usuario mandó un audio y, antes de armar Recetas, se le muestra lo que se entendió para que lo confirme o lo corrija. `transcript` trae ese texto y `message` la pregunta | vacío | vacío | vacío | vacío |
+
+`transcript` viene `null` en los otros tres tipos.
+
+### Transcripción (audios)
+
+Cuando el mensaje trae **solo audios** (con o sin texto escrito, pero sin fotos ni videos), el backend no arma Recetas de una. Primero responde `kind: "transcript"` con lo que entendió:
+
+```json
+{
+  "conversationId": "5b0f6b0e-3c1a-4a8e-9a57-2f0d4c1e9b11",
+  "kind": "transcript",
+  "message": "Entendí esto: «Tengo arroz, huevos y atún, y quiero algo rápido para la cena.» ¿Es así? Si algo no está bien, corregime.",
+  "transcript": "Tengo arroz, huevos y atún, y quiero algo rápido para la cena.",
+  "ingredients": [],
+  "uncertainIngredients": [],
+  "recipes": [],
+  "webRecipes": []
+}
+```
+
+El usuario puede seguir de cualquiera de estas formas. Todas van al mismo endpoint con el mismo `conversationId`:
+
+| El usuario… | Qué manda el frontend | Qué pasa |
+|---|---|---|
+| Toca **"Sí, es eso"** | `{ "conversationId": "…", "confirmTranscript": true }` | Se arman las Recetas con `transcript` como si lo hubiera escrito |
+| **Corrige** el texto (por ejemplo, en un input precargado con `transcript`) | `{ "conversationId": "…", "confirmTranscript": true, "text": "<texto corregido>" }` | Se arman las Recetas con el texto corregido |
+| Escribe a mano "sí", "dale", "exacto"… | `{ "conversationId": "…", "text": "sí" }` | Igual que "Sí, es eso" |
+| Escribe "no" (sin decir qué era) | `{ "conversationId": "…", "text": "no" }` | Responde una Guía pidiéndole que repita el audio o lo escriba |
+| Escribe otra cosa ("no, dije arroz y fideos") | `{ "conversationId": "…", "text": "…" }` | Se toma como el pedido corregido y se arman las Recetas con eso |
+| Manda **otro audio** | multipart con el audio nuevo | Responde otra Transcripción y la anterior se descarta |
+
+Detalles:
+
+- La respuesta a la confirmación es una respuesta normal: `recipes`, `question` o `guide`, con `webRecipes`. Nunca es una Consulta por algo del audio, porque lo confirmado cuenta como escrito.
+- Si el backend no entendió el audio (sin voz, puro ruido), responde directamente una **Guía** (`kind: "guide"`) pidiendo que lo repita o lo escriba, y no hay nada para confirmar.
+- `confirmTranscript: true` sin una Transcripción pendiente (por ejemplo, si la última respuesta no fue una Transcripción o el backend se reinició) da **400**. Conviene mostrar `detail` y ofrecer grabar de nuevo.
+- `confirmTranscript: true` con archivos da **400**.
+- Para el límite de mensajes por IP cuenta solo el audio: la respuesta a la Transcripción (confirmarla, corregirla o decir que no) no suma. Después de esa respuesta ya no hay nada pendiente, así que el mensaje siguiente cuenta normalmente.
+- En el stream, la Transcripción llega igual que cualquier respuesta: `progress` con `stage: "analyzing"` ("Escuchando tu audio…") y después `result` con `kind: "transcript"`.
+
+**UI sugerida:** una burbuja con `transcript` destacado (por ejemplo, entre comillas o en un recuadro), un botón primario **"Sí, es eso"**, un botón **"Corregir"** que abra un input editable precargado con `transcript` (al enviar: `confirmTranscript: true` + `text`) y la opción de **grabar de nuevo**. El input común del chat sigue habilitado para responder a mano. Para la burbuja, alcanza con mostrar `message`; `transcript` está aparte para precargar el input.
 
 ### Recetas de la web (`webRecipes`)
 
@@ -253,7 +299,7 @@ Vienen en formato [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) (`ap
 
 | Código | Cuándo | En el stream |
 |---|---|---|
-| 400 | Mensaje vacío, texto muy largo, más de 5 archivos o `conversationId` que no es UUID | Respuesta HTTP, antes de abrir el stream |
+| 400 | Mensaje vacío, texto muy largo, más de 5 archivos, `conversationId` que no es UUID, o `confirmTranscript` sin Transcripción pendiente o con archivos | Respuesta HTTP, antes de abrir el stream |
 | 413 | Archivos más grandes que el máximo | Respuesta HTTP, antes de abrir el stream |
 | 415 | Formato de archivo no soportado (`detail` nombra el archivo) | Respuesta HTTP, antes de abrir el stream |
 | 429 | Muchos mensajes desde la misma IP, o la demo llegó al límite del día (`detail` dice cuál). `Retry-After` trae los segundos a esperar | Respuesta HTTP, antes de abrir el stream |

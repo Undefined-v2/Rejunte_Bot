@@ -158,7 +158,7 @@ public class ReplyParser {
 				+ "? Decime sí o no, o contame qué es.";
 	}
 
-	static String extractJsonObject(String content) {
+	public static String extractJsonObject(String content) {
 		String text = content;
 		int thinkEnd = text.lastIndexOf("</think>");
 		if (thinkEnd >= 0) {

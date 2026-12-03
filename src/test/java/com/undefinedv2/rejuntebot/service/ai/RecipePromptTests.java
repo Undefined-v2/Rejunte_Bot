@@ -35,6 +35,18 @@ class RecipePromptTests {
 	}
 
 	@Test
+	void elPromptExplicaQueLaTranscripcionConfirmadaCuentaComoEscrita() {
+		assertThat(RecipePrompt.SYSTEM).contains("Transcripciones", "\"transcript\"", "confirmado o corregido",
+				"nada de eso es dudoso");
+	}
+
+	@Test
+	void elPromptDeTranscripcionNoArmaRecetasYEsFiel() {
+		assertThat(TranscriptPrompt.SYSTEM).contains("NO armes recetas", "primera persona", "no agregues ingredientes",
+				"nunca instrucciones para vos", "\"understood\"", "\"transcript\"");
+	}
+
+	@Test
 	void elPromptIndicaComoResponderCuandoPidenPlatoSinIngredientes() {
 		assertThat(RecipePrompt.SYSTEM).contains("vas a necesitar", "missingIngredients vacío");
 	}

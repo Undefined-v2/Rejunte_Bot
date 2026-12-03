@@ -24,6 +24,7 @@ import org.springframework.web.client.RestClient;
 
 import com.undefinedv2.rejuntebot.config.ai.NvidiaProperties;
 import com.undefinedv2.rejuntebot.dto.ai.RecipeRequest;
+import com.undefinedv2.rejuntebot.dto.ai.Transcript;
 import com.undefinedv2.rejuntebot.dto.tracker.ChatProgress;
 import com.undefinedv2.rejuntebot.exception.ai.AiBusyException;
 import com.undefinedv2.rejuntebot.exception.ai.AiNotConfiguredException;
@@ -34,6 +35,7 @@ import com.undefinedv2.rejuntebot.model.media.MediaKind;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
 import com.undefinedv2.rejuntebot.model.recetas.ReplyKind;
 import com.undefinedv2.rejuntebot.service.recetas.ReplyParser;
+import com.undefinedv2.rejuntebot.service.tracker.ProgressListener;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -376,6 +378,60 @@ class NemotronRecipeClientTests {
 
 		assertThatThrownBy(() -> client.suggest(new RecipeRequest("tomates", List.of(), List.of())))
 			.isInstanceOf(AiNotConfiguredException.class);
+		assertThatThrownBy(() -> client.transcribe(new RecipeRequest("", List.of(), List.of()), ProgressListener.NONE))
+			.isInstanceOf(AiNotConfiguredException.class);
+		server.verify();
+	}
+
+	private static final MediaAttachment AUDIO = new MediaAttachment(MediaKind.AUDIO, "audio/wav", new byte[] { 4 });
+
+	@Test
+	void transcribeMandaElAudioConElPromptDeTranscripcionYSinHistorial() {
+		NemotronRecipeClient client = client("clave-test");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andExpect(jsonPath("$.max_tokens").value(TranscriptPrompt.MAX_TOKENS))
+			.andExpect(jsonPath("$.temperature").value(0.0))
+			.andExpect(jsonPath("$.chat_template_kwargs.enable_thinking").value(false))
+			.andExpect(jsonPath("$.messages.length()").value(2))
+			.andExpect(jsonPath("$.messages[0].content").value(TranscriptPrompt.SYSTEM))
+			.andExpect(jsonPath("$.messages[1].content[0].text").value(Matchers.containsString("para la cena")))
+			.andExpect(jsonPath("$.messages[1].content[1].type").value("audio_url"))
+			.andExpect(jsonPath("$.messages[1].content[1].audio_url.url").value(Matchers.startsWith("data:audio/wav;")))
+			.andRespond(withSuccess(sse("""
+					{"understood": true, "transcript": " Tengo arroz y huevos, para la cena. "}""", "stop", false),
+					MediaType.TEXT_EVENT_STREAM));
+
+		List<ChatProgress> progress = new ArrayList<>();
+		Transcript transcript = client.transcribe(new RecipeRequest("para la cena", List.of(AUDIO),
+				List.of(new ConversationTurn(ConversationTurn.Role.USER, "hola"))), progress::add);
+
+		assertThat(transcript).isEqualTo(new Transcript("Tengo arroz y huevos, para la cena.", true));
+		assertThat(progress).extracting(ChatProgress::message).containsExactly("Escuchando tu audio…");
+		server.verify();
+	}
+
+	@Test
+	void transcripcionVaciaONoEntendidaNoSeEntendio() {
+		NemotronRecipeClient client = client("clave-test");
+
+		assertThat(client.parseTranscript("{\"understood\": false, \"transcript\": \"\"}").understood()).isFalse();
+		assertThat(client.parseTranscript("{\"understood\": true, \"transcript\": \"  \"}").understood()).isFalse();
+		assertThat(client.parseTranscript("</think>```json\n{\"transcript\": \"Tengo papas\"}\n```"))
+			.isEqualTo(new Transcript("Tengo papas", true));
+		assertThat(client.parseTranscript("{\"understood\": true, \"transcript\": 3}").understood()).isFalse();
+		assertThatThrownBy(() -> client.parseTranscript("no entendí")).isInstanceOf(AiProviderException.class);
+	}
+
+	@Test
+	void transcribeReintentaAnteUn429() {
+		NemotronRecipeClient client = client("clave-test");
+		respond429("0");
+		server.expect(requestTo(BASE_URL + "/chat/completions"))
+			.andRespond(withSuccess(sse("{\"understood\":true,\"transcript\":\"Tengo papas\"}", "stop", false),
+					MediaType.TEXT_EVENT_STREAM));
+
+		assertThat(client.transcribe(new RecipeRequest("", List.of(AUDIO), List.of()), ProgressListener.NONE).text())
+			.isEqualTo("Tengo papas");
 		server.verify();
 	}
 

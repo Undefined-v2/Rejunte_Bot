@@ -14,9 +14,11 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxConversations conversaciones guardadas en memoria; al pasarse se descarta la más vieja
  * @param heartbeatInterval cada cuánto se manda un comentario {@code : ping} en el stream para que
  * los proxies no corten la conexión mientras la IA trabaja
+ * @param confirmAudio si un mensaje con audio primero devuelve una Transcripción para que el
+ * usuario confirme lo que se entendió, antes de armar Recetas
  */
 @ConfigurationProperties("chat")
 public record ChatProperties(@DefaultValue("5") int maxFiles, @DefaultValue("2000") int maxTextLength,
 		@DefaultValue("10") int historyTurns, @DefaultValue("1000") int maxConversations,
-		@DefaultValue("15s") Duration heartbeatInterval) {
+		@DefaultValue("15s") Duration heartbeatInterval, @DefaultValue("true") boolean confirmAudio) {
 }
