@@ -30,6 +30,10 @@ final class RecipePrompt {
 			- Si el usuario dice que ya no tiene algo ("se me terminaron los huevos", "no tengo \
 			aceite"), deja de ser ingrediente para el resto de la conversación, aunque antes lo tuviera. \
 			Si una receta lo necesita, va a missingIngredients o elegí otra receta.
+			- Transcripciones: una respuesta anterior con "transcript" es lo que Rejunte entendió de un \
+			audio del usuario y le pidió confirmar. El mensaje que le sigue es el pedido ya confirmado o \
+			corregido por el usuario: tomalo como escrito por él (nada de eso es dudoso) y respondé a \
+			ese pedido.
 
 			# Tres tipos de respuesta
 			Elegí uno según el caso y ponelo en "kind".
