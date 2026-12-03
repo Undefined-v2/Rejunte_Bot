@@ -35,6 +35,7 @@ import com.undefinedv2.rejuntebot.exception.ai.AiProviderException;
 import com.undefinedv2.rejuntebot.model.chat.ConversationTurn;
 import com.undefinedv2.rejuntebot.model.media.MediaKind;
 import com.undefinedv2.rejuntebot.model.recetas.NutritionInfo;
+import com.undefinedv2.rejuntebot.model.recetas.PlateBalance;
 import com.undefinedv2.rejuntebot.model.recetas.Recipe;
 import com.undefinedv2.rejuntebot.model.recetas.RecipeCategory;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
@@ -55,7 +56,9 @@ class ChatControllerTests {
 			List.of(new Recipe("Tortilla de papas", "Clásica", 40, "media", 4, List.of("huevos", "papas"),
 					List.of("cebolla"), List.of("Pelar", "Freír", "Cuajar"), false, RecipeCategory.TASTY,
 					new NutritionInfo(320, 28, 12, true,
-							"Sin TACC (verificá el logo Sin TACC en los productos envasados)"))),
+							"Sin TACC (verificá el logo Sin TACC en los productos envasados)"),
+					new PlateBalance(false, true, true, false,
+							"Sumale una ensalada rápida de tomate con aceite de oliva."))),
 			"¡Mirá lo que podés hacer!");
 
 	@Autowired
@@ -201,6 +204,13 @@ class ChatControllerTests {
 			.andExpect(jsonPath("$.recipes[0].nutrition.glutenFree").value(true))
 			.andExpect(jsonPath("$.recipes[0].nutrition.taccNote")
 				.value("Sin TACC (verificá el logo Sin TACC en los productos envasados)"))
+			.andExpect(jsonPath("$.recipes[0].plateBalance.veggiesAndFiber").value(false))
+			.andExpect(jsonPath("$.recipes[0].plateBalance.protein").value(true))
+			.andExpect(jsonPath("$.recipes[0].plateBalance.carbs").value(true))
+			.andExpect(jsonPath("$.recipes[0].plateBalance.healthyFats").value(false))
+			.andExpect(jsonPath("$.recipes[0].plateBalance.pairingTip")
+				.value("Sumale una ensalada rápida de tomate con aceite de oliva."))
+			.andExpect(jsonPath("$.recipes[0].plateBalance.empty").doesNotExist())
 			.andExpect(jsonPath("$.recipes[0].missingIngredients[0]").value("cebolla"))
 			.andExpect(jsonPath("$.recipes[0].steps.length()").value(3));
 

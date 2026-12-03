@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.undefinedv2.rejuntebot.model.chat.ConversationTurn;
+import com.undefinedv2.rejuntebot.model.recetas.PlateBalance;
 import com.undefinedv2.rejuntebot.model.recetas.Recipe;
 import com.undefinedv2.rejuntebot.model.recetas.Reply;
 import com.undefinedv2.rejuntebot.model.recetas.ReplyKind;
@@ -21,7 +22,7 @@ class ReplyPolicyTests {
 
 	private static Recipe recipe(List<String> missing) {
 		return new Recipe("Zapallo al horno", null, 30, "fácil", 2, List.of(), missing, List.of("Hornear"), false, null,
-				null);
+				null, null);
 	}
 
 	private static ConversationTurn assistant(Reply reply) {
@@ -71,7 +72,7 @@ class ReplyPolicyTests {
 		// Pidió un plato que no puede hacer con lo que tiene: el modelo puso harina y leche como usados.
 		Recipe rolls = new Recipe("Roles de canela", null, 90, "media", 6,
 				List.of("500 g de harina", "1 taza de leche", "1 cucharada de aceite", "jugo de medio limón"),
-				List.of("levadura"), List.of("Amasar"), false, null, null);
+				List.of("levadura"), List.of("Amasar"), false, null, null, null);
 		Reply reply = new Reply(List.of("arroz", "atún", "medio limón"), List.of(), List.of(rolls), "ok");
 
 		Reply result = policy.apply(reply, "buscame recetas de roles de canela", false,
@@ -141,7 +142,7 @@ class ReplyPolicyTests {
 		Recipe pizza = new Recipe("Pizza casera", "Clásica al molde", 60, "fácil", 4,
 				List.of("300 ml de agua", "1 cucharadita de sal"),
 				List.of("500 g de harina", "25 g de levadura", "200 g de salsa de tomate", "300 g de muzzarella"),
-				List.of("Amasar", "Hornear"), false, null, null);
+				List.of("Amasar", "Hornear"), false, null, null, null);
 		Reply reply = new Reply(List.of(), List.of(), List.of(pizza),
 				"¡Dale! Para hacer pizza casera vas a necesitar harina, levadura, agua, salsa de tomate y muzzarella.");
 
@@ -164,6 +165,19 @@ class ReplyPolicyTests {
 		assertThat(result.kind()).isEqualTo(ReplyKind.GUIDE);
 		assertThat(result.recipes()).isEmpty();
 		assertThat(result.ingredients()).isEmpty();
+	}
+
+	@Test
+	void preservaElBalanceDelPlatoAlAjustarIngredientes() {
+		PlateBalance balance = new PlateBalance(false, true, true, false,
+				"Sumale una ensalada rápida de tomate para aportar frescura.");
+		Recipe receta = new Recipe("Arroz con atún", null, 15, "fácil", 2, List.of("1 taza de arroz", "1 lata de atún",
+				"100 g de queso"), List.of("aceite de oliva"), List.of("Mezclá"), true, null, null, balance);
+		Reply reply = new Reply(List.of("arroz", "atún"), List.of(), List.of(receta), "ok");
+
+		Reply result = policy.apply(reply, "tengo arroz y atún", false, List.of());
+
+		assertThat(result.recipes().getFirst().plateBalance()).isEqualTo(balance);
 	}
 
 }
